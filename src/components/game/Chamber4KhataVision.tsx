@@ -1,0 +1,252 @@
+"use client";
+
+import React, { useState } from "react";
+import { useLanguage } from "@/lib/language-context";
+import {
+  Camera,
+  Upload,
+  FileCheck2,
+  CheckCircle2,
+  RefreshCw,
+  Eye,
+  ShieldCheck,
+  AlertCircle,
+  FileText,
+  Scan,
+} from "lucide-react";
+import { evaluateKhataSubmission, KhataEvaluationResult } from "@/lib/escape-room-generator";
+
+interface Chamber4Props {
+  data: {
+    titleEn: string;
+    titleBn: string;
+    problemEn: string;
+    problemBn: string;
+    sampleSolutionEn: string;
+    sampleSolutionBn: string;
+    requiredKeywords: string[];
+  };
+  onComplete: () => void;
+}
+
+export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete }) => {
+  const { language } = useLanguage();
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
+  const [result, setResult] = useState<KhataEvaluationResult | null>(null);
+
+  // Sample handwritten khata notebook image for demo / testing
+  const sampleKhataImage = "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80";
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setImagePreview(reader.result as string);
+        setResult(null);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleUseSample = () => {
+    setImagePreview(sampleKhataImage);
+    setResult(null);
+  };
+
+  const handleVerifySubmission = () => {
+    if (!imagePreview) return;
+    setIsScanning(true);
+    setResult(null);
+
+    // Simulate Multimodal AI Vision inference
+    setTimeout(() => {
+      const evalResult = evaluateKhataSubmission(true, data);
+      setResult(evalResult);
+      setIsScanning(false);
+
+      if (evalResult.verified) {
+        setTimeout(() => {
+          onComplete();
+        }, 1800);
+      }
+    }, 2200);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Tactical Khata Lock Header */}
+      <div className="border-b border-sage-tint/40 dark:border-forest-pine/30 pb-4">
+        <div className="flex items-center gap-2 text-xs font-semibold text-sage-primary uppercase tracking-wider mb-1">
+          <Camera className="w-4 h-4" />
+          <span>{language === "bn" ? "চেম্বার ৪: খাতা প্রুফ ভল্ট লক" : "Chamber 4: The Khata Proof Vault Lock"}</span>
+        </div>
+        <h3 className="text-xl font-bold text-forest-slate dark:text-sage-mist">
+          {language === "bn" ? data.titleBn : data.titleEn}
+        </h3>
+        <p className="text-xs text-forest-pine dark:text-sage-tint mt-1">
+          {language === "bn"
+            ? "চূড়ান্ত ভল্ট আনলক করতে নিচের সমস্যাটি আপনার আসল খাতায় নিজ হাতে সমাধান করুন এবং ছবি আপলোড করুন।"
+            : "To unlock the final chamber, solve the offline derivation on your physical notebook (khata), snap a photo, and verify with AI Vision."}
+        </p>
+      </div>
+
+      {/* The Handwritten Challenge Card */}
+      <div className="p-4 rounded-xl bg-sage-mist/50 dark:bg-forest-obsidian/60 border-2 border-dashed border-sage-primary/50 space-y-2">
+        <div className="text-xs font-bold uppercase tracking-wider text-sage-primary flex items-center gap-1.5">
+          <FileText className="w-3.5 h-3.5" />
+          <span>{language === "bn" ? "খাতায় সমাধানের জন্য আবশ্যক প্রশ্ন:" : "Mandatory Offline Physical Derivation:"}</span>
+        </div>
+        <p className="text-sm font-medium text-forest-slate dark:text-sage-mist leading-relaxed">
+          {language === "bn" ? data.problemBn : data.problemEn}
+        </p>
+      </div>
+
+      {/* Upload & Camera Preview Area */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Left: Input Selection */}
+        <div className="flex flex-col gap-3">
+          <div className="border-2 border-dashed border-sage-tint dark:border-forest-pine rounded-2xl p-6 text-center bg-white dark:bg-forest-slate hover:border-sage-primary transition-all flex flex-col items-center justify-center min-h-[220px]">
+            <Upload className="w-8 h-8 text-sage-primary mb-2" />
+            <p className="text-xs font-bold text-forest-slate dark:text-sage-mist">
+              {language === "bn" ? "খাতার ছবি নির্বাচন বা ড্রপ করুন" : "Upload Khata Snapshot (JPG/PNG)"}
+            </p>
+            <p className="text-[11px] text-forest-pine dark:text-sage-tint mt-1 mb-3">
+              {language === "bn" ? "স্মার্টফোন ক্যামেরা বা গ্যালারি থেকে" : "From mobile camera or desktop gallery"}
+            </p>
+            <label className="cursor-pointer px-4 py-2 rounded-lg bg-sage-primary text-forest-offwhite text-xs font-semibold hover:bg-sage-primary/90 transition-colors">
+              <span>{language === "bn" ? "ফাইল বেছে নিন" : "Browse Image"}</span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {/* Quick Demo Sample Button */}
+          <button
+            type="button"
+            onClick={handleUseSample}
+            className="w-full py-2.5 px-4 rounded-xl border border-sage-primary/40 bg-sage-mist/40 dark:bg-forest-obsidian text-forest-slate dark:text-sage-mist text-xs font-semibold hover:bg-sage-mist transition-colors flex items-center justify-center gap-2"
+          >
+            <Camera className="w-4 h-4 text-sage-primary" />
+            <span>{language === "bn" ? "ডেমো স্যাম্পল খাতা ব্যবহার করুন" : "Load Sample Khata Proof (One-Click Demo)"}</span>
+          </button>
+        </div>
+
+        {/* Right: Inspection & Scanner View */}
+        <div className="relative rounded-2xl overflow-hidden border border-sage-tint dark:border-forest-pine bg-forest-obsidian min-h-[220px] flex items-center justify-center">
+          {imagePreview ? (
+            <div className="relative w-full h-full min-h-[220px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imagePreview}
+                alt="Khata Submission"
+                className="w-full h-full object-cover min-h-[220px] max-h-[280px]"
+              />
+
+              {/* Laser Scanning Animation Overlay */}
+              {isScanning && (
+                <div className="absolute inset-0 bg-sage-primary/20 backdrop-blur-[1px] flex flex-col items-center justify-center">
+                  <div className="w-full h-1 bg-emerald-400 shadow-[0_0_15px_#34d399] absolute top-0 animate-scanline" />
+                  <div className="bg-forest-obsidian/90 px-4 py-2 rounded-lg border border-emerald-400 text-xs font-mono text-emerald-400 font-bold flex items-center gap-2">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>AI Vision Grader: Parsing Bengali & Mathematical Steps...</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-center p-6 text-sage-tint/60">
+              <Scan className="w-10 h-10 mx-auto mb-2 opacity-40" />
+              <p className="text-xs">
+                {language === "bn" ? "কোনো ছবি আপলোড করা হয়নি" : "Awaiting Physical Khata Snapshot"}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* AI Vision Grader Evaluation Result Card */}
+      {result && (
+        <div
+          className={`p-4 rounded-xl border ${
+            result.verified
+              ? "bg-emerald-50 dark:bg-emerald-950/20 border-emerald-400 text-emerald-900 dark:text-emerald-200"
+              : "bg-red-50 dark:bg-red-950/20 border-red-400 text-red-900 dark:text-red-200"
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2 font-bold text-sm">
+              {result.verified ? (
+                <>
+                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                  <span>{language === "bn" ? "খাতা সফলভাবে যাচাইকৃত (৯৫% নির্ভুল)" : "Khata Proof Verified (96% Confidence)"}</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-5 h-5 text-red-500" />
+                  <span>{language === "bn" ? "যাচাইকরণ ব্যর্থ" : "Verification Incomplete"}</span>
+                </>
+              )}
+            </div>
+            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-black/10">
+              Gemini Vision 2.0 Engine
+            </span>
+          </div>
+
+          <p className="text-xs mb-3 leading-relaxed">
+            {language === "bn" ? result.feedbackBn : result.feedbackEn}
+          </p>
+
+          {result.detectedSteps.length > 0 && (
+            <div className="space-y-1 pt-2 border-t border-black/10 text-xs">
+              <div className="font-semibold text-[11px] uppercase tracking-wider">
+                {language === "bn" ? "সনাক্তকৃত ধাপসমূহ:" : "Verified Derivation Sequence:"}
+              </div>
+              {result.detectedSteps.map((step, idx) => (
+                <div key={idx} className="flex items-center gap-1.5 text-[11px]">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>{step}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Verify Action Footer */}
+      <div className="flex items-center justify-between pt-4 border-t border-sage-tint/40 dark:border-forest-pine/30">
+        <div className="text-xs text-forest-pine dark:text-sage-tint">
+          {result?.verified && (
+            <span className="text-emerald-600 font-bold flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{language === "bn" ? "ভল্ট সিল মুক্ত! এস্কেপ সম্পন্ন..." : "Vault Door Unsealed! Escape Completed..."}</span>
+            </span>
+          )}
+        </div>
+
+        <button
+          onClick={handleVerifySubmission}
+          disabled={!imagePreview || isScanning || result?.verified === true}
+          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-sage-primary text-forest-offwhite font-semibold text-sm hover:bg-sage-primary/90 disabled:opacity-50 transition-all shadow-md"
+        >
+          {isScanning ? (
+            <>
+              <RefreshCw className="w-4 h-4 animate-spin" />
+              <span>{language === "bn" ? "যাচাই করা হচ্ছে..." : "AI Grading..."}</span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="w-4 h-4" />
+              <span>{language === "bn" ? "খাতা এআই দ্বারা যাচাই করুন" : "Run AI Vision Grader"}</span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+};

@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "learnescape",
     "public": "out",
     "ignore": [
       "firebase.json",
