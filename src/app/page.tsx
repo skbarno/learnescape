@@ -95,19 +95,25 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-3 pt-1">
+              <div className="flex flex-wrap gap-3 pt-1">
                 <Button size="lg" asChild>
+                  <Link href="/app/tutor" className="gap-2">
+                    <span>{language === "bn" ? "এআই শিক্ষক স্টুডিও" : "Open AI Teacher Studio"}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </Button>
+
+                <Button variant="secondary" size="lg" asChild>
                   <Link href="/app/armory" className="gap-2">
                     <Coins className="w-4 h-4 text-amber-500" />
                     <span>
-                      {language === "bn" ? "ক্যারেক্টার ভল্ট দেখুন" : "Open Character Vault"}
+                      {language === "bn" ? "ক্যারেক্টার ভল্ট" : "Character Vault"}
                     </span>
                   </Link>
                 </Button>
 
                 <Button variant="outline" size="lg" onClick={handleOpenDashboard}>
-                  <span>{language === "bn" ? "ড্যাশবোর্ডে যান" : "Open Dashboard"}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>{language === "bn" ? "ড্যাশবোর্ড" : "Dashboard"}</span>
                 </Button>
               </div>
 

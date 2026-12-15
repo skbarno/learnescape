@@ -28,6 +28,7 @@ export const Navbar: React.FC = () => {
 
   const navLinks = [
     { href: "/", labelEn: "Showcase", labelBn: "হোম" },
+    { href: "/app/tutor", labelEn: "AI Tutor", labelBn: "এআই শিক্ষক" },
     { href: "/app", labelEn: "Dashboard", labelBn: "ড্যাশবোর্ড" },
     { href: "/app/armory", labelEn: "Characters", labelBn: "ক্যারেক্টার" },
     { href: "/app/multiplayer", labelEn: "Multiplayer", labelBn: "মাল্টিপ্লেয়ার" },

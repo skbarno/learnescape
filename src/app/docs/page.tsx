@@ -24,16 +24,16 @@ export default function DocsPage() {
   ];
 
   const congressRoutes = [
-    { path: "/pitchdeck", name: "Pitch Deck", desc: "Interactive 7-slide investor & judge presentation" },
-    { path: "/presentation", name: "Product Showcase", desc: "Interactive demo mode with simulated escape runs" },
-    { path: "/architecture", name: "Architecture Whitepaper", desc: "Multi-agent orchestration and MCP flowcharts" },
+    { path: "/app/tutor", name: "AI Teacher Studio", desc: "Bloom RAG, Visual Math, ESL Voice, Socratic & Career Path" },
+    { path: "/pitchdeck", name: "Pitch Deck", desc: "Interactive investor & judge presentation" },
+    { path: "/presentation", name: "Product Showcase", desc: "Executive overview & target impact" },
+    { path: "/architecture", name: "Architecture Whitepaper", desc: "Multi-agent orchestration and MCP specs" },
     { path: "/security", name: "Security & RLS", desc: "Row-Level Security, PII scrubbing, and prompt defenses" },
-    { path: "/data", name: "Curriculum Data", desc: "NCTB Class 1 to 12 syllabus database & vector store" },
-    { path: "/audit", name: "Audit Trail", desc: "Verification logs, test coverage, and benchmark stats" },
-    { path: "/app", name: "Student Portal", desc: "Live student dashboard, syllabus grid, and Khata proof vault" },
+    { path: "/data", name: "Curriculum Data", desc: "OpenStax, Khan, Common Voice, UCI ML, ArXiv & NCTB RAG" },
+    { path: "/audit", name: "Audit Trail", desc: "Feature verification checklist across AI Teacher criteria" },
+    { path: "/app", name: "Student Portal", desc: "Student dashboard, 3D Hero Stage & curriculum missions" },
     { path: "/admin", name: "Super Admin", desc: "Restricted to contactsandipta@gmail.com with syllabus CMS" },
     { path: "/demo-user", name: "1-Click Student Demo", desc: "Instant judge access with pre-loaded Class 10 profile" },
-    { path: "/demo-admin", name: "1-Click Admin Demo", desc: "Instant judge access to the admin management dashboard" },
   ];
 
   return (

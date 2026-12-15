@@ -32,6 +32,7 @@ import {
   Target,
   Trophy,
   Shield,
+  BookOpen,
 } from "lucide-react";
 
 export default function StudentDashboard() {
@@ -98,8 +99,11 @@ export default function StudentDashboard() {
             </div>
 
             <CardFooter className="border-t border-border p-4 grid grid-cols-2 gap-3">
-              <Button asChild className="w-full">
-                <Link href="/app/armory">Character Vault</Link>
+              <Button asChild className="w-full gap-1.5">
+                <Link href="/app/tutor">
+                  <BookOpen className="w-4 h-4" />
+                  <span>AI Tutor Studio</span>
+                </Link>
               </Button>
               <Button variant="outline" asChild className="w-full gap-1.5">
                 <Link href="/app/multiplayer">

@@ -52,11 +52,12 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "search_curriculum_vectors",
-        description: "Performs semantic cosine similarity search across PGVector textbook embeddings (768-dim) for concepts.",
+        description: "Performs semantic RAG retrieval across OpenStax open textbooks, Khan Academy skill nodes, NCTB Class 1-12 benchmarks, and ArXiv scientific references.",
         inputSchema: {
           type: "object",
           properties: {
             queryText: { type: "string", description: "Natural language scientific or mathematical query." },
+            sourceFilter: { type: "string", enum: ["all", "OpenStax", "Khan Academy", "NCTB", "ArXiv"], default: "all" },
             topK: { type: "number", default: 3 },
           },
           required: ["queryText"],
@@ -64,11 +65,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_bloom_taxonomy_rubric",
-        description: "Returns Bloom Taxonomy cognitive breakdown (Recall, Analysis, Synthesis, Physical Proof) for chapter challenge design.",
+        description: "Adjusts target Bloom Taxonomy tier (Levels 1-6) dynamically based on student response latency (ms), accuracy, and UCI Student Performance risk features.",
         inputSchema: {
           type: "object",
           properties: {
             chapterId: { type: "string", description: "Chapter identifier." },
+            lastLatencyMs: { type: "number", description: "Student response time in milliseconds." },
+            isCorrect: { type: "boolean", description: "Whether previous answer was correct." },
           },
           required: ["chapterId"],
         },

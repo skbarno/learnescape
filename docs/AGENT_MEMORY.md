@@ -83,8 +83,14 @@
 ---
 
 ## 7. Build & Production Compilation Status
-- **3D Arena & Character Economy Upgrade (Dec 2026):**
-  - Added Three.js WebGL playable 3D game engine (`ArenaGame3D.tsx`) supporting 4 playable worlds (`orbital`, `alchemy`, `labyrinth`, `citadel`), spinning 3D Gold Coins, jumpable laser hazards, interactive 3D Task Terminals, and cross-tab/AI Rival live 3D multiplayer racing.
-  - Added 5 unlockable 3D Characters (`CHARACTERS_3D` in `src/lib/characters.ts`) with Gold Coin economy and dedicated 3D Character Vault (`/app/armory`).
-  - Redesigned global UI/UX to dark cyber-gaming aesthetic (`#030014` canvas, `#0B0816` glass cards, `#9333EA` neon purple, `#06B6D4` cyber cyan, `#F59E0B` gold coin accents, Space Grotesk display typography) modeled after Nexira.
+- **AI Teacher Adaptive Studio (`/app/tutor`, Dec 2026):**
+  - Built 5 full LearnSphere AI Teacher modules in `src/components/tutor/` + `src/lib/ai-teacher-engine.ts` + `src/lib/rag-knowledge-base.ts`:
+    1. Bloom's Taxonomy Adaptive RAG Tutor (`BloomAdaptiveTutor.tsx`) adjusting difficulty using response latency & accuracy + Pre-Test vs Post-Test measurable score improvement tracker + UCI ML Student Performance risk scoring.
+    2. Visual Handwritten Math Analyzer (`VisualMathAnalyzer.tsx`) inspecting student derivation steps line-by-line.
+    3. Personality-Driven ESL Code-Switching Voice Agent (`BilingualVoiceTutor.tsx`) with Web Speech API + Common Voice cadence tuning.
+    4. Flipped Classroom Socratic Dialogue (`SocraticTutor.tsx`) assessing reasoning without MCQs.
+    5. Career-Integrated Micro-Learning Path Generator (`CareerPathGenerator.tsx`) mapping job descriptions to OpenStax, Khan Academy & live ArXiv API readings.
+- **3D Character Hero Stage & shadcn/ui System:**
+  - Rigged Mixamo GLB heroes (`Soldier.glb`, `Xbot.glb`, `Michelle.glb`) with shared animations, HDRI reflections, soft shadows, and `shadcn/ui` components.
 - Production hosting target: `https://learnescape.web.app` (Firebase Hosting `out/` static export).
+- Public repository: `https://github.com/skbarno/learnescape`.
