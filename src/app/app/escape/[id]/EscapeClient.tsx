@@ -4,6 +4,7 @@ import React, { Suspense } from "react";
 import { notFound, useSearchParams } from "next/navigation";
 import { getEscapeRoomById, generateCustomEscapeRoom } from "@/lib/escape-room-generator";
 import { EscapeRoomCanvas } from "@/components/game/EscapeRoomCanvas";
+import { RouteGuard } from "@/components/auth/RouteGuard";
 
 function EscapeRoomContent({ id }: { id: string }) {
   const searchParams = useSearchParams();
@@ -30,14 +31,16 @@ function EscapeRoomContent({ id }: { id: string }) {
 
 export function EscapeClient({ id }: { id: string }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#E6F2DD] dark:bg-[#0E1916]">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#659287]"></div>
-        </div>
-      }
-    >
-      <EscapeRoomContent id={id} />
-    </Suspense>
+    <RouteGuard allowedRoles={["student", "admin"]}>
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-background">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+          </div>
+        }
+      >
+        <EscapeRoomContent id={id} />
+      </Suspense>
+    </RouteGuard>
   );
 }

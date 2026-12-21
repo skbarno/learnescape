@@ -427,12 +427,62 @@ export const WEAK_SPOTS_TANVIR = [
 ];
 
 export const LEADERBOARD_CLASS_10 = [
-  { rank: 1, handle: "@farhan_ssc26", name: "Farhan Kabir", xp: 6240, streak: 28, tier: "Grandmaster", avatar: "https://avatar.vercel.sh/farhan?text=FK", syllabusPct: 94 },
-  { rank: 2, handle: "@sadia_coder", name: "Sadia Rahman", xp: 5890, streak: 21, tier: "Platinum Master", avatar: "https://avatar.vercel.sh/sadia?text=SR", syllabusPct: 88 },
-  { rank: 3, handle: "@tanvir_09", name: "Tanvir Ahmed (You)", xp: 4850, streak: 14, tier: "Gold Tactician", avatar: "https://avatar.vercel.sh/tanvir_09?text=TA", syllabusPct: 68 },
-  { rank: 4, handle: "@nafis_physics", name: "Nafis Imtiaz", xp: 4420, streak: 11, tier: "Gold Tactician", avatar: "https://avatar.vercel.sh/nafis?text=NI", syllabusPct: 64 },
-  { rank: 5, handle: "@anika_chem", name: "Anika Tabassum", xp: 3950, streak: 8, tier: "Silver Scholar", avatar: "https://avatar.vercel.sh/anika?text=AT", syllabusPct: 56 },
+  { rank: 1, handle: "@farhan_ssc26", name: "Farhan Kabir", xp: 6240, streak: 28, tier: "Grandmaster", avatar: "", syllabusPct: 94 },
+  { rank: 2, handle: "@sadia_coder", name: "Sadia Rahman", xp: 5890, streak: 21, tier: "Platinum Master", avatar: "", syllabusPct: 88 },
+  { rank: 3, handle: "@tanvir_09", name: "Tanvir Ahmed (You)", xp: 4850, streak: 14, tier: "Gold Tactician", avatar: "", syllabusPct: 68 },
+  { rank: 4, handle: "@nafis_physics", name: "Nafis Imtiaz", xp: 4420, streak: 11, tier: "Gold Tactician", avatar: "", syllabusPct: 64 },
+  { rank: 5, handle: "@anika_chem", name: "Anika Tabassum", xp: 3950, streak: 8, tier: "Silver Scholar", avatar: "", syllabusPct: 56 },
 ];
+
+export function getSubjectsForClass(classNumber: number): Subject[] {
+  if (classNumber === 10 || classNumber === 9) {
+    return SUBJECTS_CLASS_10.map((sub) => ({ ...sub, classNumber }));
+  }
+
+  const labelEn =
+    classNumber === 99
+      ? "Higher Ed / Custom"
+      : `Class ${classNumber}`;
+  const labelBn =
+    classNumber === 99
+      ? "উচ্চশিক্ষা / স্ব-উদ্যোগ"
+      : `${classNumber}ম শ্রেণি`;
+
+  if (classNumber <= 5) {
+    return [
+      {
+        ...SUBJECTS_CLASS_10[0],
+        id: `sub-c${classNumber}-sci`,
+        code: `SCI${classNumber}01`,
+        nameEn: `Primary Science (${labelEn})`,
+        nameBn: `প্রাথমিক বিজ্ঞান (${labelBn})`,
+        classNumber,
+        chapters: SUBJECTS_CLASS_10[0].chapters.slice(0, 1).map((ch) => ({
+          ...ch,
+          titleEn: "Force, Motion & Everyday Machines",
+          titleBn: "বল, গতি ও দৈনন্দিন যন্ত্রপাতি",
+        })),
+      },
+      {
+        ...SUBJECTS_CLASS_10[2],
+        id: `sub-c${classNumber}-math`,
+        code: `MAT${classNumber}02`,
+        nameEn: `Elementary Mathematics (${labelEn})`,
+        nameBn: `প্রাথমিক গণিত (${labelBn})`,
+        classNumber,
+      },
+    ];
+  }
+
+  return SUBJECTS_CLASS_10.map((sub, idx) => ({
+    ...sub,
+    id: `${sub.id}-c${classNumber}`,
+    code: `${sub.code.slice(0, 3)}${classNumber === 99 ? "HE" : classNumber}0${idx + 1}`,
+    nameEn: `${sub.nameEn} (${labelEn})`,
+    nameBn: `${sub.nameBn} (${labelBn})`,
+    classNumber,
+  }));
+}
 
 export const TEACHER_BATCHES = [
   {

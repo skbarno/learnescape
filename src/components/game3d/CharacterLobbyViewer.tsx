@@ -267,9 +267,10 @@ export const CharacterLobbyViewer: React.FC<CharacterLobbyViewerProps> = ({
 
       {loadStatus === "loading" && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="px-3.5 py-2 rounded-lg bg-card/90 border border-border text-xs font-medium text-muted-foreground">
-            Loading 3D character...
-          </div>
+          <div
+            aria-label="Preparing 3D stage"
+            className="h-9 w-9 animate-spin rounded-full border-2 border-primary/30 border-t-primary"
+          />
         </div>
       )}
 

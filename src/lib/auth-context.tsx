@@ -24,6 +24,8 @@ export interface UserProfile {
   email?: string;
   friendsCount?: number;
   escapesCompleted?: number;
+  hasCompletedOnboarding?: boolean;
+  preferredLanguage?: "en" | "bn";
 }
 
 export const DEMO_STUDENT: UserProfile = {
@@ -41,9 +43,12 @@ export const DEMO_STUDENT: UserProfile = {
   equippedCharacterId: "aria-vanguard",
   unlockedCharacterIds: ["aria-vanguard"],
   syllabusMasteryPercentage: 68,
-  avatarUrl: "https://avatar.vercel.sh/tanvir_09?text=TA",
+  avatarUrl: "",
+  email: "tanvir@students.learnescape.com",
   friendsCount: 19,
   escapesCompleted: 34,
+  hasCompletedOnboarding: true,
+  preferredLanguage: "en",
 };
 
 export const DEMO_TEACHER: UserProfile = {
@@ -54,15 +59,17 @@ export const DEMO_TEACHER: UserProfile = {
   institution: "Motijheel Ideal School & College",
   academicLevel: "Class 9 & 10 Senior Instructor",
   curriculumType: "NCTB Curriculum",
-  rankTier: "Grandmaster",
+  rankTier: "Faculty Lead",
   streakDays: 45,
   xpPoints: 12400,
   goldCoins: 8400,
-  equippedCharacterId: "kaelen-warden",
-  unlockedCharacterIds: ["aria-vanguard", "tanvir-striker", "nyx-cipher", "kaelen-warden"],
+  equippedCharacterId: "nyx-cipher",
+  unlockedCharacterIds: ["aria-vanguard", "tanvir-striker", "nyx-cipher"],
   syllabusMasteryPercentage: 100,
-  avatarUrl: "https://avatar.vercel.sh/rafiqul_physics?text=RI",
+  avatarUrl: "",
   email: "rafiqul.ideal@gmail.com",
+  hasCompletedOnboarding: true,
+  preferredLanguage: "en",
 };
 
 export const DEMO_ADMIN: UserProfile = {
@@ -73,22 +80,24 @@ export const DEMO_ADMIN: UserProfile = {
   institution: "Learnescape Core Architecture",
   academicLevel: "System Super Admin",
   curriculumType: "Global & NCTB Class 1 to 12",
-  rankTier: "Grandmaster",
+  rankTier: "System Architect",
   streakDays: 180,
   xpPoints: 99999,
   goldCoins: 50000,
-  equippedCharacterId: "solaris-apex",
-  unlockedCharacterIds: [
-    "aria-vanguard",
-    "tanvir-striker",
-    "nyx-cipher",
-    "kaelen-warden",
-    "solaris-apex",
-  ],
+  equippedCharacterId: "tanvir-striker",
+  unlockedCharacterIds: ["aria-vanguard", "tanvir-striker", "nyx-cipher"],
   syllabusMasteryPercentage: 100,
-  avatarUrl: "https://avatar.vercel.sh/sandipta?text=SB",
+  avatarUrl: "",
   email: "contactsandipta@gmail.com",
+  hasCompletedOnboarding: true,
+  preferredLanguage: "en",
 };
+
+interface AuthResult {
+  ok: boolean;
+  error?: string;
+  user?: UserProfile;
+}
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -97,6 +106,8 @@ interface AuthContextType {
   loginAsDemoTeacher: () => void;
   loginAsDemoAdmin: () => void;
   loginAsCustom: (profile: Partial<UserProfile>) => void;
+  registerAccount: (input: { email: string; password: string; role: UserRole }) => AuthResult;
+  loginWithEmail: (email: string, password: string) => AuthResult;
   logout: () => void;
   updateUser: (updates: Partial<UserProfile>) => void;
   addReward: (xp: number, coins: number, masteryBoost?: number, completedIncrement?: number) => void;
@@ -106,12 +117,14 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType>({
-  user: DEMO_STUDENT,
-  isLoading: false,
+  user: null,
+  isLoading: true,
   loginAsDemoStudent: () => {},
   loginAsDemoTeacher: () => {},
   loginAsDemoAdmin: () => {},
   loginAsCustom: () => {},
+  registerAccount: () => ({ ok: false }),
+  loginWithEmail: () => ({ ok: false }),
   logout: () => {},
   updateUser: () => {},
   addReward: () => {},
@@ -120,21 +133,35 @@ const AuthContext = createContext<AuthContextType>({
   isSuperAdmin: false,
 });
 
+function sanitizeAvatarUrl(url?: string): string {
+  if (!url) return "";
+  if (url.includes("avatar.vercel.sh")) return "";
+  return url;
+}
+
 function normalizeUser(raw: Partial<UserProfile>): UserProfile {
+  const role: UserRole = raw.role || "student";
+  const base =
+    role === "admin" ? DEMO_ADMIN : role === "teacher" ? DEMO_TEACHER : DEMO_STUDENT;
+
   return {
-    ...DEMO_STUDENT,
+    ...base,
     ...raw,
-    goldCoins: typeof raw.goldCoins === "number" ? raw.goldCoins : DEMO_STUDENT.goldCoins,
+    role,
+    avatarUrl: sanitizeAvatarUrl(raw.avatarUrl),
+    goldCoins: typeof raw.goldCoins === "number" ? raw.goldCoins : base.goldCoins,
     equippedCharacterId: raw.equippedCharacterId || "aria-vanguard",
     unlockedCharacterIds:
       Array.isArray(raw.unlockedCharacterIds) && raw.unlockedCharacterIds.length > 0
         ? raw.unlockedCharacterIds
         : ["aria-vanguard"],
+    hasCompletedOnboarding:
+      typeof raw.hasCompletedOnboarding === "boolean" ? raw.hasCompletedOnboarding : true,
   };
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserProfile | null>(DEMO_STUDENT);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
@@ -143,10 +170,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         setUser(normalizeUser(JSON.parse(saved)));
       } catch {
-        setUser(DEMO_STUDENT);
+        localStorage.removeItem("l2s_active_user");
+        setUser(null);
       }
     } else {
-      setUser(DEMO_STUDENT);
+      setUser(null);
     }
     setIsLoading(false);
   }, []);
@@ -166,22 +194,116 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginAsDemoAdmin = () => saveUser(DEMO_ADMIN);
 
   const loginAsCustom = (profile: Partial<UserProfile>) => {
+    const role: UserRole = profile.role || "student";
     const newUser: UserProfile = normalizeUser({
-      ...DEMO_STUDENT,
       id: "user-" + Date.now(),
+      role,
       goldCoins: 500,
+      xpPoints: 0,
+      streakDays: 1,
+      syllabusMasteryPercentage: 0,
+      rankTier: role === "teacher" ? "Faculty Lead" : "Bronze Explorer",
       unlockedCharacterIds: ["aria-vanguard"],
       equippedCharacterId: "aria-vanguard",
+      hasCompletedOnboarding: profile.hasCompletedOnboarding ?? true,
       ...profile,
     });
     saveUser(newUser);
+  };
+
+  const registerAccount = ({
+    email,
+    password,
+    role,
+  }: {
+    email: string;
+    password: string;
+    role: UserRole;
+  }): AuthResult => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      return { ok: false, error: "Please enter a valid email address." };
+    }
+    if (password.length < 6) {
+      return { ok: false, error: "Password must be at least 6 characters." };
+    }
+    const storeRaw = localStorage.getItem("l2s_registered_accounts");
+    const accounts: Record<string, { password: string; profile: UserProfile }> = storeRaw
+      ? JSON.parse(storeRaw)
+      : {};
+
+    if (accounts[normalizedEmail]) {
+      return { ok: false, error: "An account with this email already exists." };
+    }
+
+    const handlePrefix = normalizedEmail.split("@")[0].replace(/[^a-z0-9_]/gi, "_").slice(0, 14) || "scholar";
+    const newUser = normalizeUser({
+      id: "usr-" + Date.now(),
+      role,
+      email: normalizedEmail,
+      username: handlePrefix,
+      fullName: handlePrefix,
+      institution: role === "teacher" ? "Partner School" : "Self-Learner",
+      academicLevel: role === "teacher" ? "Instructor" : "Class 10",
+      goldCoins: 500,
+      xpPoints: 0,
+      streakDays: 1,
+      syllabusMasteryPercentage: 0,
+      rankTier: role === "teacher" ? "Faculty Lead" : "Bronze Explorer",
+      unlockedCharacterIds: ["aria-vanguard"],
+      equippedCharacterId: "aria-vanguard",
+      hasCompletedOnboarding: false,
+    });
+
+    accounts[normalizedEmail] = { password, profile: newUser };
+    localStorage.setItem("l2s_registered_accounts", JSON.stringify(accounts));
+    saveUser(newUser);
+    return { ok: true, user: newUser };
+  };
+
+  const loginWithEmail = (email: string, password: string): AuthResult => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      return { ok: false, error: "Please enter a valid email address." };
+    }
+    if (!password) {
+      return { ok: false, error: "Please enter your password." };
+    }
+
+    const storeRaw = localStorage.getItem("l2s_registered_accounts");
+    const accounts: Record<string, { password: string; profile: UserProfile }> = storeRaw
+      ? JSON.parse(storeRaw)
+      : {};
+    const record = accounts[normalizedEmail];
+    if (!record) {
+      return { ok: false, error: "No account found for this email. Sign up or use a demo account." };
+    }
+    if (record.password !== password) {
+      return { ok: false, error: "Incorrect password. Please try again." };
+    }
+
+    saveUser(record.profile);
+    return { ok: true, user: record.profile };
   };
 
   const logout = () => saveUser(null);
 
   const updateUser = (updates: Partial<UserProfile>) => {
     if (!user) return;
-    saveUser({ ...user, ...updates });
+    const updated = normalizeUser({ ...user, ...updates });
+    saveUser(updated);
+    if (updated.email) {
+      try {
+        const storeRaw = localStorage.getItem("l2s_registered_accounts");
+        if (storeRaw) {
+          const accounts = JSON.parse(storeRaw);
+          if (accounts[updated.email.toLowerCase()]) {
+            accounts[updated.email.toLowerCase()].profile = updated;
+            localStorage.setItem("l2s_registered_accounts", JSON.stringify(accounts));
+          }
+        }
+      } catch {}
+    }
   };
 
   const addReward = (
@@ -208,7 +330,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       goldCoins: user.goldCoins + totalCoins,
       rankTier,
       syllabusMasteryPercentage: Math.min(100, user.syllabusMasteryPercentage + masteryBoost),
-      escapesCompleted: (user.escapesCompleted || 34) + completedIncrement,
+      escapesCompleted: (user.escapesCompleted || 0) + completedIncrement,
     });
   };
 
@@ -246,6 +368,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginAsDemoTeacher,
         loginAsDemoAdmin,
         loginAsCustom,
+        registerAccount,
+        loginWithEmail,
         logout,
         updateUser,
         addReward,

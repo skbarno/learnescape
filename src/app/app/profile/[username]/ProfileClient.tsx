@@ -3,73 +3,98 @@
 import React from "react";
 import Link from "next/link";
 import { useLanguage } from "@/lib/language-context";
-import { DEMO_STUDENT } from "@/lib/auth-context";
+import { useAuth, DEMO_STUDENT } from "@/lib/auth-context";
+import { LEADERBOARD_CLASS_10 } from "@/lib/curriculum-data";
 import { ScholarCard } from "@/components/profile/ScholarCard";
-import { CongressHub } from "@/components/layout/CongressHub";
-import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
-import { ArrowLeft, Shield, Trophy, CheckCircle2 } from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft, Shield, Trophy } from "lucide-react";
 
 export function ProfileClient({ username }: { username: string }) {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
+  const { user } = useAuth();
 
-  const profile = {
-    ...DEMO_STUDENT,
-    username: username,
-  };
+  const normalizedHandle = username.toLowerCase();
+  const matchedLeader = LEADERBOARD_CLASS_10.find(
+    (entry) => entry.handle.replace(/^@/, "").toLowerCase() === normalizedHandle
+  );
+
+  const profile =
+    user && user.username.toLowerCase() === normalizedHandle
+      ? user
+      : matchedLeader
+      ? {
+          ...DEMO_STUDENT,
+          fullName: matchedLeader.name.replace(" (You)", ""),
+          username: normalizedHandle,
+          xpPoints: matchedLeader.xp,
+          streakDays: matchedLeader.streak,
+          rankTier: matchedLeader.tier,
+          syllabusMasteryPercentage: matchedLeader.syllabusPct,
+        }
+      : {
+          ...DEMO_STUDENT,
+          fullName: username.replace(/[_-]+/g, " "),
+          username: normalizedHandle,
+        };
 
   return (
-    <div className="min-h-screen flex flex-col bg-sage-mist/20 dark:bg-forest-obsidian text-forest-slate dark:text-sage-mist">
-      <CongressHub />
-      <Navbar />
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
-        <div className="flex items-center justify-between">
-          <Link
-            href="/app"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-primary hover:underline"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{language === "bn" ? "ড্যাশবোর্ডে ফিরুন" : "Back to Dashboard"}</span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{language === "bn" ? "এনসিটিবি যাচাইকৃত শিক্ষার্থী" : "NCTB Verified Scholar"}</span>
-            </span>
-          </div>
-        </div>
+    <AppShell
+      allowedRoles={["student", "teacher", "admin"]}
+      breadcrumbs={[
+        { label: t("sidebar.dashboard"), href: "/app" },
+        { label: `@${profile.username}` },
+      ]}
+    >
+      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+        <PageHeader
+          badge={language === "bn" ? "স্কলার প্রোফাইল" : "Scholar Profile"}
+          title={profile.fullName}
+          description={`@${profile.username}`}
+          actions={
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href="/app">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{language === "bn" ? "ড্যাশবোর্ডে ফিরুন" : "Back to dashboard"}</span>
+              </Link>
+            </Button>
+          }
+        />
 
         <ScholarCard user={profile} />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white dark:bg-forest-surface p-5 rounded-2xl border border-sage-soft/30 dark:border-forest-slate/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2 text-sage-primary font-bold text-sm">
-              <Trophy className="w-4 h-4" />
-              <span>{language === "bn" ? "অ্যাকাডেমিক অর্জনসমূহ" : "Academic Milestones"}</span>
-            </div>
-            <p className="text-xs text-forest-muted dark:text-sage-soft">
-              {language === "bn"
-                ? "১০ম শ্রেণির এনসিটিবি পাঠ্যক্রমের পদার্থবিজ্ঞান ও রসায়নের ৫টি অধ্যায় ১০০% নিখুঁতভাবে শেষ হয়েছে।"
-                : "Completed 5 chapters of Class 10 NCTB Physics and Chemistry syllabus with 100% accuracy."}
-            </p>
-          </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Card>
+            <CardContent className="p-5 space-y-2">
+              <div className="flex items-center gap-2 text-primary font-semibold text-sm">
+                <Trophy className="h-4 w-4" />
+                <span>{language === "bn" ? "এক্সপি ও স্তর" : "Academic Milestones"}</span>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {language === "bn"
+                  ? `সিলেবাস অগ্রগতি: ${profile.syllabusMasteryPercentage}% | মোট এক্সপি: ${profile.xpPoints.toLocaleString()}`
+                  : `Syllabus Mastery: ${profile.syllabusMasteryPercentage}% | Total XP: ${profile.xpPoints.toLocaleString()}`}
+              </p>
+            </CardContent>
+          </Card>
 
-          <div className="bg-white dark:bg-forest-surface p-5 rounded-2xl border border-sage-soft/30 dark:border-forest-slate/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2 text-sage-primary font-bold text-sm">
-              <Shield className="w-4 h-4" />
-              <span>{language === "bn" ? "অফলাইন খাতা প্রমাণ" : "Physical Khata Proofs"}</span>
-            </div>
-            <p className="text-xs text-forest-muted dark:text-sage-soft">
-              {language === "bn"
-                ? "স্মার্টফোন ক্যামেরা দ্বারা ভেরিফাইড লিখিত সমীকরণ ও জ্যামিতিক চিত্র স্কোর: ৯৬.৪%।"
-                : "Verified handwritten equation derivations and geometric constructions score: 96.4%."}
-            </p>
-          </div>
+          <Card>
+            <CardContent className="p-5 space-y-2">
+              <div className="flex items-center gap-2 text-primary font-semibold text-sm">
+                <Shield className="h-4 w-4" />
+                <span>{language === "bn" ? "ধারাবাহিকতা ও ব্যাজ" : "Streak & Tier"}</span>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {language === "bn"
+                  ? `র‍্যাংক টিয়ার: ${profile.rankTier} | স্ট্রিক: ${profile.streakDays} দিন`
+                  : `Rank Tier: ${profile.rankTier} | Active Streak: ${profile.streakDays} days`}
+              </p>
+            </CardContent>
+          </Card>
         </div>
-      </main>
-
-      <Footer />
-    </div>
+      </div>
+    </AppShell>
   );
 }
