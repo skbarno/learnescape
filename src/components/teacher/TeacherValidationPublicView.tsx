@@ -36,6 +36,7 @@ import {
 import {
   fetchPublicTeacherSummaryFromFirestore,
   listTeacherValidationRemoteBundle,
+  subscribeFirebaseAuthEmail,
   updateTeacherIssueInFirestore,
   writeTeacherAppReviewToFirestore,
   writeTeacherContentReviewToFirestore,
@@ -126,8 +127,9 @@ export function TeacherValidationPublicView() {
     setContentReviews(mergedCon);
     setAppReviews(mergedApp);
     setIssues(mergedIss);
-    if (mergedRev.length > 0) {
-      setSelectedReviewerId((cur) => cur || mergedRev[0].reviewerId);
+    const fallbackRevId = mergedRev[0]?.reviewerId || mergedIss[0]?.reviewerPseudoId || "";
+    if (fallbackRevId) {
+      setSelectedReviewerId((cur) => cur || fallbackRevId);
     }
 
     const rem = await fetchPublicTeacherSummaryFromFirestore();
@@ -136,6 +138,12 @@ export function TeacherValidationPublicView() {
 
   useEffect(() => {
     void refreshStore();
+    const unsub = subscribeFirebaseAuthEmail((email) => {
+      if (email) {
+        void refreshStore();
+      }
+    });
+    return () => unsub();
   }, [refreshStore]);
 
   const localSummary = useMemo(
@@ -305,12 +313,28 @@ export function TeacherValidationPublicView() {
     });
   };
 
+  const revalidationReviewerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of reviewers) {
+      map.set(r.reviewerId, `${r.reviewerId} · ${r.subjectExpertise}`);
+    }
+    for (const iss of issues) {
+      if (iss.reviewerPseudoId && !map.has(iss.reviewerPseudoId)) {
+        map.set(iss.reviewerPseudoId, `${iss.reviewerPseudoId} · Logged Issue Reviewer`);
+      }
+    }
+    return Array.from(map.entries()).map(([reviewerId, label]) => ({ reviewerId, label }));
+  }, [reviewers, issues]);
+
+  const activeRevalReviewerId =
+    selectedReviewerId || revalidationReviewerOptions[0]?.reviewerId || "";
+
   const handleReValidate = async (iss: TeacherValidationIssue, passed: boolean) => {
     const newRating = reReviewRatings[iss.issueId] ?? 4;
     const comment = reReviewComments[iss.issueId] ?? "";
     const res = reValidateTeacherIssue({
       issueId: iss.issueId,
-      reReviewerPseudoId: selectedReviewerId,
+      reReviewerPseudoId: activeRevalReviewerId,
       newRating,
       comment,
       passed,
@@ -322,11 +346,13 @@ export function TeacherValidationPublicView() {
     }
     setIssues(res.issues);
     const updatedIssue = res.issues.find((i) => i.issueId === iss.issueId);
+    let synced = false;
     if (updatedIssue) {
-      void updateTeacherIssueInFirestore(updatedIssue);
+      synced = await updateTeacherIssueInFirestore(updatedIssue);
     }
     toast({
       title: passed ? `Verified after correction (${iss.issueId})` : `Returned for revision (${iss.issueId})`,
+      description: synced ? "Synced cleanly to Cloud Firestore." : "Saved locally in this browser.",
       variant: "success",
     });
   };
@@ -997,18 +1023,18 @@ export function TeacherValidationPublicView() {
                   />
                 ) : (
                   <div className="space-y-3">
-                    {reviewers.length > 0 ? (
+                    {revalidationReviewerOptions.length > 0 ? (
                       <div className="rounded-lg border border-border bg-muted/20 p-2.5 flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-foreground">Re-Validating As Reviewer:</span>
                         <Select
                           aria-label="Re-validating reviewer ID"
-                          value={selectedReviewerId}
+                          value={activeRevalReviewerId}
                           onChange={(e) => setSelectedReviewerId(e.target.value)}
                           className="max-w-xs"
                         >
-                          {reviewers.map((r) => (
-                            <option key={r.reviewerId} value={r.reviewerId}>
-                              {r.reviewerId} · {r.subjectExpertise}
+                          {revalidationReviewerOptions.map((opt) => (
+                            <option key={opt.reviewerId} value={opt.reviewerId}>
+                              {opt.label}
                             </option>
                           ))}
                         </Select>
@@ -1060,7 +1086,7 @@ export function TeacherValidationPublicView() {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
-                          disabled={!selectedReviewerId}
+                          disabled={!activeRevalReviewerId}
                           onClick={() => handleReValidate(iss, true)}
                         >
                           Verify Fix After Correction
@@ -1068,7 +1094,7 @@ export function TeacherValidationPublicView() {
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={!selectedReviewerId}
+                          disabled={!activeRevalReviewerId}
                           onClick={() => handleReValidate(iss, false)}
                         >
                           Return for More Revision
