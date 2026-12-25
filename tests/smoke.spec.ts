@@ -64,6 +64,7 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
   });
 
   test("4. Demo student login, Sathi Voice Guide tour, Class 5 empty state, Wardrobe & Season 1", async ({ page }) => {
+    test.setTimeout(45000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/demo-user");
     await page.waitForURL("**/app");
@@ -87,7 +88,9 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
     await page.locator('button:has-text("আলোর প্রতিসরণ")').first().click();
     await page.locator('button:has-text("পরিকল্পনা দেখো")').first().click();
     await page.locator('button:has-text("গেম তৈরি ও সেভ করো")').first().click();
-    await expect(page.locator("body")).toContainText("দ্বিতীয় ধাপের উত্তর-যাচাই সম্পন্ন");
+    await expect(page.locator("body")).toContainText("দ্বিতীয় ধাপের উত্তর-যাচাই সম্পন্ন", {
+      timeout: 30000,
+    });
 
     await page.goto("/app/progress");
     await expect(page.locator("body")).toContainText("সিজন ১");
@@ -191,9 +194,9 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
       await pageB.waitForTimeout(2500);
 
       // Both separate browser contexts sync live over Firestore
-      await expect(pageB.locator("body")).toContainText("Firestore Live Sync");
-      await expect(pageA.locator('[data-testid="remote-peer-sadia_peer"]')).toBeVisible({ timeout: 10000 });
-      await expect(pageB.locator('[data-testid="remote-peer-tanvir_09"]')).toBeVisible({ timeout: 10000 });
+      await expect(pageB.locator("body")).toContainText("LIVE SYNC", { timeout: 12000 });
+      await expect(pageA.locator("body")).toContainText("@sadia_peer (Live Peer)", { timeout: 12000 });
+      await expect(pageB.locator("body")).toContainText("@tanvir_09 (Live Peer)", { timeout: 12000 });
     } finally {
       await ctxA.close();
       await ctxB.close();

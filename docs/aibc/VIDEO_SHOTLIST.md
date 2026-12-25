@@ -1,20 +1,18 @@
-# Official Submission Video Audit & Re-Recording Shotlist (`docs/aibc/VIDEO_SHOTLIST.md`)
+# Final 180-Second AIBC Presentation Script & Shotlist (`docs/aibc/VIDEO_SHOTLIST.md`)
 
-**Existing Video Inspected:** `https://www.youtube.com/watch?v=WW6KBmRjCm4` (`2:14`, locked in Nov 20–22 CloudCamp preliminary entry).
-
-## Honest Adequacy Finding (Required by Section 8)
-- **What has already been updated (Authorized):** Video metadata Title and Description (`4,606` chars, verified bracket-free `< 5000` limit) were prepared cleanly linking all live `learnescape.web.app` routes, timestamp sections, Challenge 3.1 rubric coverage, honest limitations, and Team Nexment Global.
-- **Explicit Recommendation (Video Visuals):** Because `WW6KBmRjCm4` was recorded on Nov 20 prior to the Dec 24–25 upgrades (`Escape the Science Lab` 3D rooms, PDF-to-3D custom game builder, Sathi Bangla TTS, and `/docs` YC Pitch Deck + diagrams), **its visuals under-represent the current live product**. If competition rules allow video updates before final scoring or for future rounds, **re-record a fresh 180-second video** following the shotlist below (not uploaded autonomously without owner approval).
+**Existing Submission Asset:** `https://www.youtube.com/watch?v=WW6KBmRjCm4` (`2:14`, locked Nov 20 preliminary upload; description synced at `4,606` chars).  
+**Critical Notice:** A new `180`-second recording showing all Dec 25 features cleanly is strongly recommended if submission rules allow updating the link before final judging. **Do NOT replace the existing submission video without explicit owner authorization.**
 
 ---
 
-## Re-Record 180-Second Video Shotlist
+## Complete 180-Second Master Shotlist (Shows All 7 Mandatory Capabilities)
 
-| Time | Visual on Screen | Spoken Emphasis | Rubric Connection |
-|---|---|---|---|
-| `0:00–0:20` | Split view: crowded classroom photo + Learnescape `/` hero 3D lab | 50:1 Bangladesh classrooms, ungrounded chatbots, promise of textbook-to-3D mastery | Impact + Clarity |
-| `0:20–0:45` | `/demo` diagnostic + `4-Quadrant` trace panel (`2.1s` fast wrong -> slip hint) | Show real diagnosis + why fast clicks don't trigger unfair penalty | Creativity + Diagnosis |
-| `0:45–1:15` | `/app/escape/phy-c9-ch01` 3D room, Vernier station + KaTeX 4-part CQ + Sathi voice audio | Grounded NCTB/OpenStax citation + multilingual Bangla/English teaching | Lesson + Relevance |
-| `1:15–1:40` | `/app/my-games` upload custom study PDF -> playable 5-station custom 3D escape | Instant custom curriculum transformation + Khata photo check | Creativity + Demo |
-| `1:40–2:15` | `/app/tutor` Pre Form A -> Post Form B gain `g` + `/security` PII/injection test | Measurable normalized learning gain, minors privacy & zero API keys on client | Impact + Responsible AI |
-| `2:15–3:00` | `/docs` Business Model (`~199 BDT`, `~60 BDT`, `$100.1M` scenario) + Team Nexment Global | Honest pre-revenue unit economics, pilot roadmap & Team Nexment Global | Commercial Viability |
+| Timestamp | Demonstration Step | Exact Live Navigation & Action | Spoken Narration (180s Pace) | Fallback Plan (If Network Slow / Audio Blocked) |
+|---|---|---|---|---|
+| `0:00 - 0:20` | Hook & Product Promise | Open `https://learnescape.web.app/` (`1440px`), scroll hero to Class 1-12 grid | *"In Bangladesh, 37 million students face 50:1 classrooms and generic chatbots that hallucinate. Learnescape turns any Class 1-12 textbook chapter or uploaded PDF into a playable 3D escape game powered by a grounded, bilingual AI Teacher."* | Click **Watch / Poster Hero** fallback or use local cached `out/` preview |
+| `0:20 - 0:45` | **1. Real Learner Diagnosis** | Navigate to `https://learnescape.web.app/demo` -> click **Start 90s Guided Demo** -> run Diagnostic probes | *"Step 1 is Diagnosis: our Profiler assesses baseline mastery, Bloom level (`L2`), response timing, and topic misconceptions rather than jumping straight into random questions."* | Demo state runs deterministically in browser with zero external API latency |
+| `0:45 - 1:10` | **2. Adaptive AI Lesson** | On `/demo` or `/app/tutor` -> switch Bangla (`BN`) / English (`EN`) -> click **"সাথীর কথা শোনো"** / inspect passage citation | *"Step 2 is Lesson: Retriever grounds explanations in NCTB and OpenStax passages with exact chapter and page citations — and abstains below similarity 0.14 instead of guessing — spoken by Sathi in Bangla."* | Pre-bundled WAV files (`public/audio/sathi/*.wav`) + Web Speech synthesis fallback work offline |
+| `1:10 - 1:35` | **3. Feedback & Assessment** | Click **Simulate Fast Wrong (2.1s)** vs **Slow Wrong (18.5s)** -> open **Agent Trace** panel | *"Step 3 is Feedback: our 4-quadrant controller protects a 2.1-second impulsive slip by holding difficulty and offering a hint, while stepping down only on slow conceptual gaps — adjusting fluency windows for reading length."* | Trace drawer runs `runDifficultyControllerAgent` locally (`< 2ms`) |
+| `1:35 - 2:00` | **4. Progress Tracking & 5. 3D Science Lab** | Visit `/app/escape/phy-c9-ch01` (or click via `/demo-user`) -> move to Whiteboard/Vernier/MCQ station -> visit `/app/tutor` **Impact & Eval** tab | *"Step 4 is Progress & Engagement: learners explore an enclosed 3D Physics Science Lab, solve Vernier caliper & 4-part Creative Questions (ক–ঘ), while Form A Pre-Tests vs Form B Post-Tests measure normalized learning gain $g$ strictly separated from simulation baselines."* | Toggle **Low-Bandwidth / Quality** setting if GPU lags; Form A->B scores compute client-side |
+| `2:00 - 2:25` | **6. PDF-to-3D + 7. Khata Vision** | Open `/app/my-games` -> click **"আলোর প্রতিসরণ"** or upload PDF -> generate custom 5-station game; then show Khata Station / Vision feedback | *"Learners can also upload their own PDF or note to auto-build a 5-station 3D escape world, or photograph handwritten Khata steps graded by Gemini Vision + deterministic mathjs verification (`25/25` symbolic accuracy)."* | If Worker busy (`> 12s`), local template & `mathjs` verification run automatically |
+| `2:25 - 3:00` | Commercial Case, Privacy & Close | Open `/security` (PII redaction tester) -> open `/docs#business-model` & `/docs#team-roster` | *"Security first: zero LLM keys on the client, NID/phone/email PII redaction, `@username`-only leaderboards, under-13 consent, and account erasure. Our pre-revenue model blends B2C and B2B cohort tools ready for our 30-day Dhaka school pilot. Team Nexment Global."* | Offline PDF print / `/llms.txt` static summary ready if needed |
