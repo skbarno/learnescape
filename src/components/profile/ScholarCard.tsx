@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Avatar } from "@/components/ui/avatar";
 import {
   Flame,
   Zap,
@@ -42,12 +43,7 @@ export const ScholarCard: React.FC<ScholarCardProps> = ({ user, compact = false 
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
           {/* Avatar */}
           <div className="relative shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={user.avatarUrl}
-              alt={user.fullName}
-              className="w-16 h-16 rounded-full border border-border object-cover"
-            />
+            <Avatar src={user.avatarUrl} name={user.fullName} size="lg" />
             <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-md bg-primary text-primary-foreground text-[10px] font-semibold">
               Lv.{Math.max(12, Math.floor(user.xpPoints / 350))}
             </span>

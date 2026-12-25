@@ -31,23 +31,34 @@ const config: Config = {
           DEFAULT: "hsl(var(--accent))",
           foreground: "hsl(var(--accent-foreground))",
         },
+        destructive: {
+          DEFAULT: "hsl(var(--destructive))",
+          foreground: "hsl(var(--destructive-foreground))",
+        },
+        popover: {
+          DEFAULT: "hsl(var(--popover))",
+          foreground: "hsl(var(--popover-foreground))",
+        },
         card: {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        /* Backward-compatible semantic aliases so existing routes remain clean & readable */
+        /* Fixed-contrast compatibility aliases for unmigrated legacy pages (replaced in Phases 3-5) */
         sage: {
-          primary: "#10b981",
-          secondary: "#34d399",
+          primary: "hsl(var(--primary))",
+          secondary: "hsl(var(--primary))",
           tint: "#a1a1aa",
           mist: "#f4f4f5",
           white: "#ffffff",
+          soft: "#a1a1aa",
         },
         forest: {
           slate: "#18181b",
           pine: "#71717a",
+          muted: "#71717a",
           offwhite: "#fafafa",
           obsidian: "#09090b",
+          surface: "#18181b",
         },
       },
       borderRadius: {
@@ -60,8 +71,15 @@ const config: Config = {
         bangla: ["var(--font-hind-siliguri)", "sans-serif"],
       },
       boxShadow: {
-        subtle: "0 1px 2px 0 rgba(0, 0, 0, 0.05)",
-        elevated: "0 10px 30px -10px rgba(0, 0, 0, 0.25)",
+        subtle: "var(--shadow-subtle)",
+        elevated: "var(--shadow-elevated)",
+      },
+      zIndex: {
+        sticky: "var(--z-sticky)",
+        sidebar: "var(--z-sidebar)",
+        drawer: "var(--z-drawer)",
+        modal: "var(--z-modal)",
+        toast: "var(--z-toast)",
       },
     },
   },

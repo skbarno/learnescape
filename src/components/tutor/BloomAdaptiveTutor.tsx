@@ -4,547 +4,763 @@ import React, { useState, useEffect, useRef } from "react";
 import { useLanguage } from "@/lib/language-context";
 import { useAuth } from "@/lib/auth-context";
 import {
-  BLOOM_LEVELS,
-  RAG_CURRICULUM_BANK,
-  CurriculumRagChunk,
-} from "@/lib/rag-knowledge-base";
+  BLOOM_MAP,
+  CurriculumChunk,
+  CurriculumQuestionItem,
+  QUESTION_BANK,
+  TOPIC_GRAPH,
+  getFullCurriculumIndex,
+  ingestCustomDocument,
+  retrieveFromFullBookIndex,
+  buildSparseEmbedding,
+} from "@/lib/rag-pipeline";
 import {
-  TutorProgressSnapshot,
+  LearnerMemory,
+  computeNormalizedGain,
+  loadLearnerMemory,
+  saveLearnerMemory,
+} from "@/lib/learner-memory";
+import {
+  runGuardrailAgent,
+  runProfileAndProgressUpdate,
+  runQuestionGeneratorAgent,
+  runRetrieverAgent,
+} from "@/lib/ai-agents";
+import {
+  checkBackendHealth,
+  queryWorkerRagIndex,
+  requestServerTutorSynthesis,
+} from "@/lib/server-client";
+import {
   loadTutorTelemetry,
   saveTutorTelemetry,
-  resetTutorTelemetry,
-  computeNextBloomLevel,
-  computeUciRiskProfile,
-  retrieveAdaptiveRagChunk,
-  fetchLiveArxivPapers,
-  ArxivPaper,
+  TutorProgressSnapshot,
 } from "@/lib/ai-teacher-engine";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { MathText } from "@/components/shared/MathText";
+import { formatFriendlyError } from "@/lib/safe-render";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
 import {
-  Clock,
   BookOpen,
-  TrendingUp,
+  Clock,
   CheckCircle2,
   XCircle,
   ExternalLink,
-  RefreshCw,
+  HelpCircle,
+  Search,
   AlertTriangle,
   ArrowRight,
-  Coins,
+  Upload,
+  Lightbulb,
 } from "lucide-react";
 
 interface Props {
+  memory?: LearnerMemory;
+  onMemoryChange?: (next: LearnerMemory) => void;
   onTelemetryChange?: (snapshot: TutorProgressSnapshot) => void;
 }
 
-export const BloomAdaptiveTutor: React.FC<Props> = ({ onTelemetryChange }) => {
+export const BloomAdaptiveTutor: React.FC<Props> = ({
+  memory: externalMemory,
+  onMemoryChange,
+  onTelemetryChange,
+}) => {
   const { language } = useLanguage();
   const { addReward } = useAuth();
 
-  const [telemetry, setTelemetry] = useState<TutorProgressSnapshot>(loadTutorTelemetry());
-  const [mode, setMode] = useState<"adaptive" | "pretest" | "posttest">("adaptive");
-  const [currentChunk, setCurrentChunk] = useState<CurriculumRagChunk>(() =>
-    retrieveAdaptiveRagChunk(2)
+  const [internalMemory, setInternalMemory] = useState<LearnerMemory>(() =>
+    loadLearnerMemory(false)
   );
+  const memory = externalMemory || internalMemory;
+
+  const syncMemory = (next: LearnerMemory) => {
+    setInternalMemory(next);
+    saveLearnerMemory(next);
+    onMemoryChange?.(next);
+  };
+
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(TOPIC_GRAPH[0].topicId);
+  const [mode, setMode] = useState<"adaptive" | "pretest" | "posttest">("adaptive");
+  const [seenIds, setSeenIds] = useState<string[]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const [feedback, setFeedback] = useState<{
+  const [usedHint, setUsedHint] = useState(false);
+  const [showWhy, setShowWhy] = useState(true);
+  const [lastAdaptationNote, setLastAdaptationNote] = useState<string>("");
+
+  const [turnResult, setTurnResult] = useState<{
     correct: boolean;
     latencyMs: number;
-    adaptationReason: string;
+    quadrant: string;
+    reason: string;
+    reteachChunk: CurriculumChunk | null;
   } | null>(null);
 
-  // Pre / Post benchmark tracking (3 fixed diagnostic questions)
-  const [benchStep, setBenchStep] = useState<number>(0);
-  const [benchCorrect, setBenchCorrect] = useState<number>(0);
-  const benchmarkChunks = [
-    RAG_CURRICULUM_BANK[0],
-    RAG_CURRICULUM_BANK[1],
-    RAG_CURRICULUM_BANK[2],
-  ];
+  // Equivalent Pre vs Post state
+  const preQuestions = QUESTION_BANK.filter((q) => q.variant === "pre");
+  const postQuestions = QUESTION_BANK.filter((q) => q.variant === "post");
+  const [benchStep, setBenchStep] = useState(0);
+  const [benchCorrect, setBenchCorrect] = useState(0);
 
-  // Live ArXiv research enrichment for current topic
-  const [arxivPapers, setArxivPapers] = useState<ArxivPaper[]>([]);
-  const [arxivLive, setArxivLive] = useState<boolean>(false);
+  // RAG Q&A state
+  const [ragQuery, setRagQuery] = useState("");
+  const [ragOutput, setRagOutput] = useState<{
+    grounded: boolean;
+    statusMessage: string;
+    citations: CurriculumChunk[];
+    serverAnswer?: string;
+    serverNotice?: string;
+  } | null>(null);
+  const [ragLoading, setRagLoading] = useState(false);
+  const [backendBanner, setBackendBanner] = useState<string>("");
 
+  // Custom note ingestion inside RAG
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteText, setNoteText] = useState("");
+  const [ingestNotice, setIngestNotice] = useState<string | null>(null);
+
+  const [telemetry, setTelemetry] = useState<TutorProgressSnapshot>(() => loadTutorTelemetry());
   const questionStartRef = useRef<number>(Date.now());
 
   useEffect(() => {
-    const loaded = loadTutorTelemetry();
-    setTelemetry(loaded);
-    setCurrentChunk(retrieveAdaptiveRagChunk(loaded.currentBloomLevel));
-    questionStartRef.current = Date.now();
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetchLiveArxivPapers(currentChunk.topic, 2).then((res) => {
-      if (!active) return;
-      setArxivPapers(res.papers);
-      setArxivLive(res.isLive);
+    checkBackendHealth().then((h) => {
+      if (!h.reachable || !h.llmConfigured) {
+        setBackendBanner(
+          language === "bn"
+            ? "বই থেকে নেওয়া নির্ভরযোগ্য ব্যাখ্যা চালু আছে।"
+            : "Verified curriculum book mode is active."
+        );
+      } else {
+        setBackendBanner("");
+      }
     });
-    return () => {
-      active = false;
-    };
-  }, [currentChunk.topic]);
+  }, [language]);
 
-  const updateSnapshot = (next: TutorProgressSnapshot) => {
-    setTelemetry(next);
-    saveTutorTelemetry(next);
-    onTelemetryChange?.(next);
-  };
+  const generated = runQuestionGeneratorAgent({
+    memory,
+    topicId: selectedTopicId,
+    excludeIds: seenIds,
+    lastAdaptationReason: lastAdaptationNote,
+  });
 
+  const activeQuestion: CurriculumQuestionItem =
+    mode === "pretest"
+      ? preQuestions[benchStep] || preQuestions[0]
+      : mode === "posttest"
+      ? postQuestions[benchStep] || postQuestions[0]
+      : generated.question;
+
+  const topicState = memory.topicStates[selectedTopicId] || memory.topicStates[TOPIC_GRAPH[0].topicId];
   const activeChunk =
-    mode === "adaptive" ? currentChunk : benchmarkChunks[benchStep] || benchmarkChunks[0];
+    getFullCurriculumIndex().find((c) => c.id === activeQuestion.chunkId) ||
+    getFullCurriculumIndex()[0];
 
-  const handleSubmitAnswer = () => {
-    if (selectedIdx === null || feedback) return;
+  const handleSubmitAdaptive = () => {
+    if (selectedIdx === null) return;
     const latencyMs = Math.max(400, Date.now() - questionStartRef.current);
-    const isCorrect = selectedIdx === activeChunk.question.correctIndex;
+    const correct = selectedIdx === activeQuestion.correctIndex;
 
     if (mode === "pretest" || mode === "posttest") {
-      const updatedCorrect = benchCorrect + (isCorrect ? 1 : 0);
-      setBenchCorrect(updatedCorrect);
-
-      if (benchStep < benchmarkChunks.length - 1) {
-        setFeedback({
-          correct: isCorrect,
-          latencyMs,
-          adaptationReason: `Recorded item ${benchStep + 1} of ${benchmarkChunks.length}. Click Next to continue benchmark.`,
-        });
-      } else {
-        const finalPct = Math.round((updatedCorrect / benchmarkChunks.length) * 100);
-        const nextSnap: TutorProgressSnapshot = {
-          ...telemetry,
-          preScorePct: mode === "pretest" ? finalPct : telemetry.preScorePct,
-          postScorePct: mode === "posttest" ? finalPct : telemetry.postScorePct,
-        };
-        updateSnapshot(nextSnap);
-        if (mode === "posttest") {
-          addReward(120, 80);
-        }
-        setFeedback({
-          correct: isCorrect,
-          latencyMs,
-          adaptationReason: `${
-            mode === "pretest" ? "Baseline Pre-Test" : "Post-Tutor Assessment"
-          } complete: measured score ${finalPct}% (${updatedCorrect}/${benchmarkChunks.length}).`,
-        });
+      const list = mode === "pretest" ? preQuestions : postQuestions;
+      const newCorrect = benchCorrect + (correct ? 1 : 0);
+      if (benchStep + 1 < list.length) {
+        setBenchCorrect(newCorrect);
+        setBenchStep((s) => s + 1);
+        setSelectedIdx(null);
+        setUsedHint(false);
+        questionStartRef.current = Date.now();
+        return;
       }
+
+      const finalPct = Math.round((newCorrect / list.length) * 100);
+      const nextTopicStates = { ...memory.topicStates };
+      for (const item of list) {
+        const prev = nextTopicStates[item.topicId];
+        if (!prev) continue;
+        const pre = mode === "pretest" ? finalPct : prev.preScorePct;
+        const post = mode === "posttest" ? finalPct : prev.postScorePct;
+        nextTopicStates[item.topicId] = {
+          ...prev,
+          preScorePct: pre,
+          postScorePct: post,
+          normalizedGain: computeNormalizedGain(pre, post),
+          timeOnTaskSec: prev.timeOnTaskSec + Math.round(latencyMs / 1000),
+          hintsUsed: prev.hintsUsed + (usedHint ? 1 : 0),
+        };
+      }
+      const nextMem = { ...memory, topicStates: nextTopicStates };
+      syncMemory(nextMem);
+
+      const nextTel = {
+        ...telemetry,
+        preScorePct: mode === "pretest" ? finalPct : telemetry.preScorePct,
+        postScorePct: mode === "posttest" ? finalPct : telemetry.postScorePct,
+      };
+      setTelemetry(nextTel);
+      saveTutorTelemetry(nextTel);
+      onTelemetryChange?.(nextTel);
+
+      setMode("adaptive");
+      setBenchStep(0);
+      setBenchCorrect(0);
+      setSelectedIdx(null);
+      setUsedHint(false);
+      questionStartRef.current = Date.now();
       return;
     }
 
-    // Adaptive Bloom Mode
-    const { nextLevel, reason } = computeNextBloomLevel(
-      telemetry.currentBloomLevel,
-      isCorrect,
-      latencyMs
-    );
+    const { updatedMemory, adaptation } = runProfileAndProgressUpdate({
+      memory,
+      topicId: activeQuestion.topicId,
+      questionId: activeQuestion.id,
+      bloomAttempted: activeQuestion.bloomLevel,
+      correct,
+      latencyMs,
+      usedHint,
+      whyThisQuestion: generated.whyThisQuestionEn,
+    });
+
+    const ret = adaptation.reteachRecommended
+      ? runRetrieverAgent(activeQuestion.promptEn, activeQuestion.topicId).topChunk
+      : null;
+
+    syncMemory(updatedMemory);
+    setTurnResult({
+      correct,
+      latencyMs,
+      quadrant: adaptation.quadrant,
+      reason: language === "bn" ? adaptation.reasonBn : adaptation.reasonEn,
+      reteachChunk: ret,
+    });
+    setLastAdaptationNote(adaptation.reasonEn);
 
     const newTotal = telemetry.totalAttempts + 1;
-    const newCorrect = telemetry.correctAttempts + (isCorrect ? 1 : 0);
-    const newAvgLatency = Math.round(
-      (telemetry.avgLatencyMs * telemetry.totalAttempts + latencyMs) / newTotal
-    );
-
-    const nextSnap: TutorProgressSnapshot = {
+    const nextTel: TutorProgressSnapshot = {
       ...telemetry,
       totalAttempts: newTotal,
-      correctAttempts: newCorrect,
-      avgLatencyMs: newAvgLatency,
-      currentBloomLevel: nextLevel,
-      history: [
-        ...telemetry.history.slice(-14),
-        {
-          chunkId: activeChunk.id,
-          bloomLevel: activeChunk.bloomLevel,
-          correct: isCorrect,
-          latencyMs,
-          timestamp: Date.now(),
-        },
-      ],
+      correctAttempts: telemetry.correctAttempts + (correct ? 1 : 0),
+      currentBloomLevel: adaptation.nextBloom,
+      avgLatencyMs: Math.round(
+        (telemetry.avgLatencyMs * telemetry.totalAttempts + latencyMs) / newTotal
+      ),
     };
-
-    updateSnapshot(nextSnap);
-    if (isCorrect) {
-      addReward(40, 25);
-    }
-
-    setFeedback({
-      correct: isCorrect,
-      latencyMs,
-      adaptationReason: reason,
-    });
+    setTelemetry(nextTel);
+    saveTutorTelemetry(nextTel);
+    onTelemetryChange?.(nextTel);
+    if (correct) addReward(40, 20);
   };
 
-  const handleNextQuestion = () => {
+  const handleNextAdaptive = () => {
+    setSeenIds((prev) => [...prev.slice(-8), activeQuestion.id]);
     setSelectedIdx(null);
-    setFeedback(null);
+    setUsedHint(false);
+    setTurnResult(null);
     questionStartRef.current = Date.now();
+  };
 
-    if (mode === "pretest" || mode === "posttest") {
-      if (benchStep < benchmarkChunks.length - 1) {
-        setBenchStep((s) => s + 1);
-      } else {
-        setMode("adaptive");
-        setBenchStep(0);
-        setBenchCorrect(0);
-      }
+  const handleRunRagQuery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ragQuery.trim()) return;
+    setRagLoading(true);
+
+    const { outcome: guardOut, trace: guardTrace } = runGuardrailAgent(ragQuery);
+    if (!guardOut.safe) {
+      syncMemory({ ...memory, lastTrace: [guardTrace] });
+      setRagOutput({
+        grounded: false,
+        statusMessage: `Blocked by GuardrailAgent (${guardOut.flags.join(", ")}).`,
+        citations: [],
+      });
+      setRagLoading(false);
       return;
     }
 
-    setCurrentChunk(retrieveAdaptiveRagChunk(telemetry.currentBloomLevel, currentChunk.id));
+    const ret = runRetrieverAgent(guardOut.sanitizedText);
+    // Also query full 366-page NCTB Physics index (local static index + Worker /rag-search)
+    const [fullBookHits, workerRag] = await Promise.all([
+      retrieveFromFullBookIndex(guardOut.sanitizedText, 3),
+      queryWorkerRagIndex(guardOut.sanitizedText, 3),
+    ]);
+
+    const mergedIndexPassages: CurriculumChunk[] = (fullBookHits.length
+      ? fullBookHits
+      : workerRag.hits.map((w) => ({
+          id: w.id,
+          book: "পদার্থবিজ্ঞান: নবম ও দশম শ্রেণি (NCTB)",
+          editionYear: w.editionYear,
+          chapterNumber: w.chapterNumber,
+          chapterTitleBn: w.chapterTitleBn,
+          chapterTitleEn: `Physics Ch. ${w.chapterNumber}`,
+          section: w.section,
+          bookPage: w.bookPage,
+          text: w.text,
+          cosineScore: w.score,
+        }))
+    ).map((hit) => ({
+      id: hit.id,
+      subject: "Physics",
+      grade: "Class 9-10",
+      chapter: `NCTB ${hit.editionYear} · Ch. ${hit.chapterNumber} · p. ${hit.bookPage}`,
+      editionYear: hit.editionYear,
+      bookPage: hit.bookPage,
+      topicId: "phy-kinematics",
+      topicName: hit.section,
+      topicNameBn: `${hit.chapterTitleBn} (পৃষ্ঠা ${hit.bookPage})`,
+      source: "NCTB",
+      license: "NCTB 2026 Free Textbook Attribution",
+      referenceUrl: "https://nctb.gov.bd/",
+      bloomLevel: 2,
+      prerequisiteIds: [],
+      keywords: [],
+      titleEn: `${hit.chapterTitleEn} - ${hit.section} (p. ${hit.bookPage})`,
+      titleBn: `${hit.chapterTitleBn} · অধ্যায় ${hit.chapterNumber} · পৃষ্ঠা ${hit.bookPage}`,
+      textEn: hit.text,
+      textBn: hit.text,
+      embedding: buildSparseEmbedding(hit.text),
+    }));
+
+    const combinedCitations = [...mergedIndexPassages, ...ret.allChunks].slice(0, 4);
+
+    if (!ret.grounded && combinedCitations.length === 0) {
+      syncMemory({ ...memory, lastTrace: [guardTrace, ret.trace] });
+      setRagOutput({
+        grounded: false,
+        statusMessage:
+          language === "bn"
+            ? "দুঃখিত, ইনডেক্স করা পদার্থবিজ্ঞান বা রসায়ন সিলেবাসে এই প্রশ্নের সাথে প্রাসঙ্গিক কোনো নির্ভরযোগ্য অংশ পাওয়া যায়নি।"
+            : ret.reason,
+        citations: [],
+      });
+      setRagLoading(false);
+      return;
+    }
+
+    const serverRes = await requestServerTutorSynthesis({
+      query: guardOut.sanitizedText,
+      passages: combinedCitations.map((c) => ({
+        id: c.id,
+        title: language === "bn" ? c.titleBn : c.titleEn,
+        source: `${c.source} · ${c.chapter}`,
+        text: language === "bn" ? c.textBn : c.textEn,
+      })),
+      language,
+      userHandle: memory.handle,
+      demoMode: memory.isSynthetic,
+    });
+
+    syncMemory({ ...memory, lastTrace: [guardTrace, ret.trace] });
+    setRagOutput({
+      grounded: true,
+      statusMessage: ret.reason,
+      citations: combinedCitations,
+      serverAnswer: serverRes.answer,
+      serverNotice: serverRes.friendlyBn || serverRes.notice,
+    });
+    setRagLoading(false);
   };
 
-  const startDiagnostic = (targetMode: "pretest" | "posttest") => {
-    setMode(targetMode);
-    setBenchStep(0);
-    setBenchCorrect(0);
-    setSelectedIdx(null);
-    setFeedback(null);
-    questionStartRef.current = Date.now();
+  const handleIngestCustom = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteTitle.trim() || !noteText.trim()) return;
+    const chunks = ingestCustomDocument({
+      title: noteTitle.trim(),
+      rawText: noteText.trim(),
+      subject: TOPIC_GRAPH.find((t) => t.topicId === selectedTopicId)?.subject || "Physics",
+      grade: memory.grade,
+      topicName: TOPIC_GRAPH.find((t) => t.topicId === selectedTopicId)?.titleEn || "Notes",
+    });
+    setIngestNotice(`Chunked & indexed ${chunks.length} new passage(s) into local vector store.`);
+    setNoteTitle("");
+    setNoteText("");
   };
 
-  const uciRisk = computeUciRiskProfile(telemetry);
-  const measuredDelta =
-    telemetry.preScorePct !== null && telemetry.postScorePct !== null
-      ? telemetry.postScorePct - telemetry.preScorePct
-      : null;
+  const prePct = topicState?.preScorePct ?? null;
+  const postPct = topicState?.postScorePct ?? null;
+  const improvedPct = prePct !== null && postPct !== null ? postPct - prePct : null;
 
   return (
     <div className="space-y-6">
-      {/* Top Row: Measurable Score Improvement + UCI Risk Profiling */}
+      {backendBanner && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <BookOpen className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span>{backendBanner}</span>
+          </div>
+          {memory.isSynthetic && (
+            <Badge variant="warning">Synthetic demo data</Badge>
+          )}
+        </div>
+      )}
+
+      {/* Topic Selector + Equivalent Pre/Post Forms */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Specific Ask: Measurable Score Improvement */}
         <Card className="lg:col-span-7">
-          <CardHeader className="pb-3 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-500" />
-                <span>Measured Score Improvement Tracker</span>
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Compare your real measured Baseline Pre-Test vs Post-Tutor Assessment.
-              </CardDescription>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => updateSnapshot(resetTutorTelemetry())}
-              title="Reset measured session telemetry"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 rounded-lg border border-border bg-secondary/30">
-                <div className="text-[11px] text-muted-foreground">Pre-Test (Measured)</div>
-                <div className="text-xl font-bold font-mono text-foreground mt-0.5">
-                  {telemetry.preScorePct !== null ? `${telemetry.preScorePct}%` : "Not taken"}
-                </div>
+          <CardHeader className="pb-3 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="w-full sm:w-64">
+                <Select
+                  aria-label="Select topic"
+                  value={selectedTopicId}
+                  onChange={(e) => {
+                    setSelectedTopicId(e.target.value);
+                    setSelectedIdx(null);
+                    setTurnResult(null);
+                    questionStartRef.current = Date.now();
+                  }}
+                >
+                  {TOPIC_GRAPH.map((t) => (
+                    <option key={t.topicId} value={t.topicId}>
+                      {t.subject}: {language === "bn" ? t.titleBn : t.titleEn}
+                    </option>
+                  ))}
+                </Select>
               </div>
-              <div className="p-3 rounded-lg border border-border bg-secondary/30">
-                <div className="text-[11px] text-muted-foreground">Post-Test (Measured)</div>
-                <div className="text-xl font-bold font-mono text-foreground mt-0.5">
-                  {telemetry.postScorePct !== null ? `${telemetry.postScorePct}%` : "Not taken"}
-                </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="sm"
+                  variant={mode === "pretest" ? "default" : "outline"}
+                  onClick={() => {
+                    setMode("pretest");
+                    setBenchStep(0);
+                    setBenchCorrect(0);
+                    setSelectedIdx(null);
+                    questionStartRef.current = Date.now();
+                  }}
+                >
+                  Pre-Test Form A ({prePct ?? "--"}%)
+                </Button>
+                <Button
+                  size="sm"
+                  variant={mode === "adaptive" ? "default" : "outline"}
+                  onClick={() => {
+                    setMode("adaptive");
+                    setSelectedIdx(null);
+                    setTurnResult(null);
+                  }}
+                >
+                  Adaptive Practice
+                </Button>
+                <Button
+                  size="sm"
+                  variant={mode === "posttest" ? "default" : "outline"}
+                  onClick={() => {
+                    setMode("posttest");
+                    setBenchStep(0);
+                    setBenchCorrect(0);
+                    setSelectedIdx(null);
+                    questionStartRef.current = Date.now();
+                  }}
+                >
+                  Post-Test Form B ({postPct ?? "--"}%)
+                </Button>
               </div>
-              <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10">
-                <div className="text-[11px] text-muted-foreground">Score Delta</div>
-                <div className="text-xl font-bold font-mono text-emerald-500 mt-0.5">
-                  {measuredDelta !== null
-                    ? `${measuredDelta >= 0 ? "+" : ""}${measuredDelta}%`
-                    : "--"}
-                </div>
-              </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant={mode === "pretest" ? "default" : "outline"}
-                onClick={() => startDiagnostic("pretest")}
-              >
-                1. Take Baseline Pre-Test (3 Qs)
-              </Button>
-              <Button
-                size="sm"
-                variant={mode === "adaptive" ? "default" : "outline"}
-                onClick={() => {
-                  setMode("adaptive");
-                  setSelectedIdx(null);
-                  setFeedback(null);
-                  questionStartRef.current = Date.now();
-                }}
-              >
-                2. Practice Adaptive Bloom RAG
-              </Button>
-              <Button
-                size="sm"
-                variant={mode === "posttest" ? "default" : "outline"}
-                onClick={() => startDiagnostic("posttest")}
-              >
-                3. Take Post-Test (+80 Coins)
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* UCI ML Student Performance Profiling Model */}
-        <Card className="lg:col-span-5">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base">Learner Risk Profile</CardTitle>
-              <Badge
-                variant={
-                  uciRisk.riskTier === "Elevated"
-                    ? "warning"
-                    : uciRisk.riskTier === "Moderate"
-                    ? "secondary"
-                    : "success"
-                }
-              >
-                {uciRisk.riskTier} Risk ({uciRisk.riskScorePct}%)
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              Weighted model derived from UCI ML Student Performance features + live response latency.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="grid grid-cols-3 gap-2">
-              <label className="space-y-1">
-                <span className="text-muted-foreground block">Study Time (1-4)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={4}
-                  value={telemetry.studyTimeHoursPerWeek}
-                  onChange={(e) =>
-                    updateSnapshot({
-                      ...telemetry,
-                      studyTimeHoursPerWeek: Math.max(1, Math.min(4, Number(e.target.value) || 1)),
-                    })
-                  }
-                  className="w-full h-8 px-2 rounded-md border border-input bg-background font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-muted-foreground block">Prior Failures</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={4}
-                  value={telemetry.pastFailures}
-                  onChange={(e) =>
-                    updateSnapshot({
-                      ...telemetry,
-                      pastFailures: Math.max(0, Math.min(4, Number(e.target.value) || 0)),
-                    })
-                  }
-                  className="w-full h-8 px-2 rounded-md border border-input bg-background font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-muted-foreground block">Avg Latency</span>
-                <div className="h-8 px-2 rounded-md border border-border bg-secondary/40 flex items-center font-mono">
-                  {telemetry.avgLatencyMs > 0
-                    ? `${(telemetry.avgLatencyMs / 1000).toFixed(1)}s`
-                    : "--"}
-                </div>
-              </label>
-            </div>
-
-            <div className="space-y-1 pt-1">
-              {uciRisk.factors.map((f, i) => (
-                <div key={i} className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                  <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
-                  <span>{f}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Main Question & RAG Grounding Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <Card className="lg:col-span-7">
-          <CardHeader className="border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex items-center gap-2">
-                <Badge variant="default">
-                  Bloom Level {activeChunk.bloomLevel}: {activeChunk.bloomName}
+                <Badge variant="success">
+                  {language === "bn"
+                    ? `স্তর ${activeQuestion.bloomLevel}: ${BLOOM_MAP[activeQuestion.bloomLevel].labelBn}`
+                    : `Level ${activeQuestion.bloomLevel}: ${BLOOM_MAP[activeQuestion.bloomLevel].name}`}
                 </Badge>
-                <Badge variant="outline">{activeChunk.source}</Badge>
+                <Badge variant="outline" className="text-[10px]">
+                  {activeChunk.source} &middot; {activeChunk.chapter}
+                </Badge>
               </div>
-              <span className="text-xs font-mono text-muted-foreground flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5" />
-                {mode === "adaptive"
-                  ? "Latency-tracked"
-                  : `${mode.toUpperCase()} ${benchStep + 1}/${benchmarkChunks.length}`}
-              </span>
+              <button
+                type="button"
+                onClick={() => setShowWhy((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                <span>{language === "bn" ? "কেন এই প্রশ্ন?" : "Why this question?"}</span>
+              </button>
             </div>
-            <CardTitle className="text-lg pt-2">{activeChunk.topic}</CardTitle>
-            <CardDescription className="text-xs">
-              Khan Skill Node: <span className="font-mono">{activeChunk.khanSkillId}</span>
-            </CardDescription>
+
+            {showWhy && (
+              <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs text-muted-foreground leading-relaxed">
+                <span className="font-semibold text-foreground">
+                  {language === "bn" ? "কেন এই প্রশ্ন: " : "Why this question: "}
+                </span>
+                {mode === "pretest"
+                  ? language === "bn"
+                    ? "অধ্যায় শুরুর আগে তোমার প্রাথমিক প্রস্তুতি দেখার প্রশ্ন।"
+                    : "Baseline question checking your starting comfort with this topic."
+                  : mode === "posttest"
+                  ? language === "bn"
+                    ? "অনুশীলনের পর তোমার আসল উন্নতি যাচাইয়ের প্রশ্ন।"
+                    : "Final check using fresh numbers to confirm your improvement."
+                  : language === "bn"
+                  ? generated.whyThisQuestionBn
+                  : generated.whyThisQuestionEn}
+              </div>
+            )}
           </CardHeader>
 
-          <CardContent className="p-6 space-y-5">
-            <p className="text-sm sm:text-base font-medium text-foreground leading-relaxed">
-              {language === "bn" ? activeChunk.question.promptBn : activeChunk.question.promptEn}
-            </p>
-
-            <div className="space-y-2.5">
-              {activeChunk.question.options.map((opt, idx) => {
-                const isSel = selectedIdx === idx;
-                const isTarget = idx === activeChunk.question.correctIndex;
-                let borderClass = "border-border hover:bg-secondary/50";
-                if (feedback) {
-                  if (isTarget) borderClass = "border-emerald-500 bg-emerald-500/10";
-                  else if (isSel) borderClass = "border-red-500 bg-red-500/10";
-                } else if (isSel) {
-                  borderClass = "border-primary bg-secondary";
-                }
-
-                return (
-                  <button
-                    key={idx}
-                    disabled={Boolean(feedback)}
-                    onClick={() => setSelectedIdx(idx)}
-                    className={`w-full text-left p-3.5 rounded-lg border text-sm transition-colors flex items-center justify-between ${borderClass}`}
-                  >
-                    <span>{opt}</span>
-                    {feedback && isTarget && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                    )}
-                    {feedback && isSel && !isTarget && (
-                      <XCircle className="w-4 h-4 text-red-500 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
+          <CardContent className="space-y-4">
+            <div className="text-base font-semibold text-foreground leading-snug">
+              <MathText text={language === "bn" ? activeQuestion.promptBn : activeQuestion.promptEn} />
             </div>
 
-            {feedback && (
-              <div className="p-4 rounded-lg border border-border bg-secondary/40 space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className={feedback.correct ? "text-emerald-500" : "text-amber-500"}>
-                    {feedback.correct ? "Correct (+25 Gold Coins)" : "Needs Review"}
-                  </span>
-                  <span className="font-mono text-muted-foreground flex items-center gap-1">
-                    {feedback.correct && <Coins className="w-3.5 h-3.5 text-amber-500" />}
-                    {(feedback.latencyMs / 1000).toFixed(2)}s latency
-                  </span>
-                </div>
-                <p className="text-xs text-foreground leading-relaxed">
-                  {language === "bn"
-                    ? activeChunk.question.explanationBn
-                    : activeChunk.question.explanationEn}
-                </p>
-                <Separator />
-                <p className="text-xs text-muted-foreground font-mono">
-                  Scheduler: {feedback.adaptationReason}
-                </p>
+            <div className="space-y-2">
+              {(language === "bn" ? activeQuestion.optionsBn : activeQuestion.options).map(
+                (opt, idx) => {
+                  const chosen = selectedIdx === idx;
+                  const showOutcome = turnResult !== null && mode === "adaptive";
+                  const isCorrectOpt = idx === activeQuestion.correctIndex;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={showOutcome}
+                      onClick={() => setSelectedIdx(idx)}
+                      className={`w-full rounded-xl border p-3.5 text-left text-sm transition-colors flex items-center justify-between gap-2 ${
+                        showOutcome && isCorrectOpt
+                          ? "border-primary bg-primary/15 text-foreground"
+                          : showOutcome && chosen && !isCorrectOpt
+                          ? "border-destructive bg-destructive/15 text-foreground"
+                          : chosen
+                          ? "border-primary bg-primary/10 text-foreground"
+                          : "border-border bg-card hover:bg-muted/50 text-foreground"
+                      }`}
+                    >
+                      <span>
+                        <MathText text={opt} />
+                      </span>
+                      {showOutcome && isCorrectOpt && (
+                        <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                      )}
+                      {showOutcome && chosen && !isCorrectOpt && (
+                        <XCircle className="h-4 w-4 text-destructive shrink-0" />
+                      )}
+                    </button>
+                  );
+                }
+              )}
+            </div>
+
+            {usedHint && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-foreground">
+                <span className="font-semibold">{language === "bn" ? "ক্লু: " : "Hint: "}</span>
+                <MathText text={language === "bn" ? activeQuestion.hintBn : activeQuestion.hintEn} />
               </div>
             )}
-          </CardContent>
 
-          <CardFooter className="border-t border-border p-5 flex justify-end gap-2">
-            {!feedback ? (
-              <Button disabled={selectedIdx === null} onClick={handleSubmitAnswer}>
-                Check Answer
-              </Button>
-            ) : (
-              <Button onClick={handleNextQuestion} className="gap-1.5">
-                <span>Next Adaptive Item</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
+            {turnResult && (
+              <div
+                className={`rounded-xl border p-4 space-y-2 text-xs ${
+                  turnResult.correct
+                    ? "border-primary/40 bg-primary/10"
+                    : "border-amber-500/40 bg-amber-500/10"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5 text-primary" />
+                    {language === "bn"
+                      ? `সময় লেগেছে ${(turnResult.latencyMs / 1000).toFixed(1)} সেকেন্ড`
+                      : `Response ${(turnResult.latencyMs / 1000).toFixed(1)}s`}
+                  </span>
+                </div>
+                <p className="text-foreground leading-relaxed">{turnResult.reason}</p>
+                <p className="text-muted-foreground">
+                  <MathText text={language === "bn" ? activeQuestion.explanationBn : activeQuestion.explanationEn} />
+                </p>
+                {turnResult.reteachChunk && (
+                  <div className="rounded-lg border border-border bg-card p-3 mt-2 space-y-1">
+                    <div className="font-semibold text-primary">
+                      {language === "bn" ? "বইয়ের ব্যাখ্যা" : "Book Reference"} ({turnResult.reteachChunk.source} &middot; {turnResult.reteachChunk.chapter}):
+                    </div>
+                    <p className="text-muted-foreground">
+                      <MathText
+                        text={
+                          language === "bn"
+                            ? turnResult.reteachChunk.textBn
+                            : turnResult.reteachChunk.textEn
+                        }
+                      />
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
-          </CardFooter>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={usedHint || turnResult !== null}
+                onClick={() => setUsedHint(true)}
+                className="gap-1.5"
+              >
+                <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+                <span>{language === "bn" ? "ক্লু নিন" : "Show Hint"}</span>
+              </Button>
+
+              {turnResult ? (
+                <Button onClick={handleNextAdaptive} className="gap-1.5">
+                  <span>{language === "bn" ? "পরবর্তী প্রশ্ন" : "Next Adaptive Question"}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              ) : (
+                <Button disabled={selectedIdx === null} onClick={handleSubmitAdaptive}>
+                  {mode === "adaptive"
+                    ? language === "bn"
+                      ? "উত্তর যাচাই করুন"
+                      : "Check Answer"
+                    : "Submit Test Item"}
+                </Button>
+              )}
+            </div>
+          </CardContent>
         </Card>
 
-        {/* Right Side: Curriculum RAG Context & Live ArXiv Research */}
+        {/* Right 5 Cols: Pre/Post Score Card + Curriculum RAG Q&A */}
         <div className="lg:col-span-5 space-y-6">
           <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-emerald-500" />
-                  <span>Grounded Curriculum Passage (RAG)</span>
-                </CardTitle>
-                <Badge variant="outline">{activeChunk.source}</Badge>
-              </div>
-              <CardDescription className="text-xs">
-                {activeChunk.referenceTitle}
-              </CardDescription>
+              <CardTitle className="text-sm font-semibold">Topic Score Gain &amp; Mastery</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-xs text-foreground leading-relaxed p-3 rounded-lg bg-secondary/40 border border-border">
-                {language === "bn"
-                  ? activeChunk.conceptSummaryBn
-                  : activeChunk.conceptSummaryEn}
-              </p>
-
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Current Bloom Mastery Tier</span>
-                  <span className="font-mono font-semibold">
-                    Level {telemetry.currentBloomLevel} / 6 ({BLOOM_LEVELS[telemetry.currentBloomLevel].name})
-                  </span>
+            <CardContent className="space-y-3 text-xs">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-border bg-muted/30 p-2.5">
+                  <div className="text-muted-foreground">Pre-Test</div>
+                  <div className="font-mono font-semibold text-base">
+                    {prePct !== null ? `${prePct}%` : "--"}
+                  </div>
                 </div>
-                <Progress value={(telemetry.currentBloomLevel / 6) * 100} />
+                <div className="rounded-lg border border-border bg-muted/30 p-2.5">
+                  <div className="text-muted-foreground">Post-Test</div>
+                  <div className="font-mono font-semibold text-base">
+                    {postPct !== null ? `${postPct}%` : "--"}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-primary/30 bg-primary/10 p-2.5">
+                  <div className="text-muted-foreground">
+                    {language === "bn" ? "উন্নতি" : "Improved"}
+                  </div>
+                  <div className="font-mono font-semibold text-base text-primary">
+                    {improvedPct !== null ? `${improvedPct >= 0 ? "+" : ""}${improvedPct}%` : "--"}
+                  </div>
+                </div>
               </div>
-
-              <a
-                href={activeChunk.referenceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                <span>Inspect source textbook reference</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
+              <div>
+                <div className="flex justify-between mb-1 text-muted-foreground">
+                  <span>{language === "bn" ? "অধ্যায়ের দক্ষতা" : "Topic Mastery"}</span>
+                  <span className="font-mono">{topicState?.masteryPct ?? 40}%</span>
+                </div>
+                <Progress value={topicState?.masteryPct ?? 40} className="h-2" />
+              </div>
             </CardContent>
           </Card>
 
+          {/* Book Search & Citations (Plain Language) */}
           <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm">ArXiv Scientific Context</CardTitle>
-                <Badge variant={arxivLive ? "success" : "secondary"}>
-                  {arxivLive ? "Live ArXiv API" : "Cached Reference"}
-                </Badge>
-              </div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-primary" />
+                <span>{language === "bn" ? "পাঠ্যবই থেকে উত্তর ও প্রমাণ" : "Ask Your Textbook"}</span>
+              </CardTitle>
               <CardDescription className="text-xs">
-                Recent papers queried via export.arxiv.org for &quot;{activeChunk.topic}&quot;
+                {language === "bn"
+                  ? "পদার্থবিজ্ঞান বা রসায়নের প্রশ্ন লিখো; বইয়ে না থাকলে সিস্টেম অনুমান করবে না।"
+                  : "Ask Physics or Chemistry questions. Out-of-scope questions are answered honestly without guessing."}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {arxivPapers.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-3 rounded-lg border border-border bg-secondary/20 space-y-1"
-                >
-                  <a
-                    href={p.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-semibold text-foreground hover:underline flex items-start justify-between gap-2"
-                  >
-                    <span>{p.title}</span>
-                    <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-muted-foreground" />
-                  </a>
-                  <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
-                    {p.summary}
-                  </p>
+              <form onSubmit={handleRunRagQuery} className="flex gap-2">
+                <Input
+                  value={ragQuery}
+                  onChange={(e) => setRagQuery(e.target.value)}
+                  placeholder={
+                    language === "bn"
+                      ? "যেমন: গতিশক্তি দ্বিগুণ বা বেগ কাকে বলে..."
+                      : "Ask e.g. kinetic energy doubled..."
+                  }
+                  className="text-xs"
+                />
+                <Button type="submit" size="sm" disabled={ragLoading} className="gap-1.5 shrink-0">
+                  <Search className="h-3.5 w-3.5" />
+                  <span>{ragLoading ? "..." : language === "bn" ? "জিজ্ঞাসা" : "Ask"}</span>
+                </Button>
+              </form>
+
+              {ragOutput && (
+                <div className="space-y-2 text-xs">
+                  {!ragOutput.grounded ? (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-foreground space-y-1">
+                      <span className="font-semibold block">
+                        {language === "bn" ? "বইয়ে এই তথ্য পাওয়া যায়নি:" : "Not Found in Loaded Books:"}
+                      </span>
+                      <p>{formatFriendlyError(language)}</p>
+                    </div>
+                  ) : (
+                    <>
+                      {ragOutput.serverAnswer && (
+                        <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-foreground leading-relaxed">
+                          <MathText text={ragOutput.serverAnswer} />
+                        </div>
+                      )}
+                      {ragOutput.citations.map((c) => (
+                        <div key={c.id} className="rounded-lg border border-border bg-muted/30 p-3 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground">
+                              {language === "bn" ? c.titleBn : c.titleEn}
+                            </span>
+                            <Badge variant="outline" className="text-[10px]">
+                              {c.source} · {c.chapter}
+                            </Badge>
+                          </div>
+                          <p className="text-muted-foreground leading-relaxed">
+                            <MathText text={language === "bn" ? c.textBn : c.textEn} />
+                          </p>
+                          <a
+                            href={c.referenceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                          >
+                            <span>{language === "bn" ? "উৎস দেখো" : "Source Citation"}</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      ))}
+                    </>
+                  )}
                 </div>
-              ))}
+              )}
+
+              {/* Upload Personal Study Notes */}
+              <form onSubmit={handleIngestCustom} className="border-t border-border pt-3 space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Upload className="h-3 w-3 text-primary" />
+                  <span>{language === "bn" ? "তোমার নিজের নোট যোগ করো" : "Add Your Study Notes"}</span>
+                </div>
+                <Input
+                  value={noteTitle}
+                  onChange={(e) => setNoteTitle(e.target.value)}
+                  placeholder={language === "bn" ? "নোটের নাম" : "Note title"}
+                  className="h-8 text-xs"
+                />
+                <textarea
+                  rows={2}
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder={language === "bn" ? "বইয়ের অংশ এখানে পেস্ট করো..." : "Paste textbook paragraph here..."}
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs"
+                />
+                <Button type="submit" size="sm" variant="outline" className="w-full">
+                  {language === "bn" ? "নোট সংরক্ষণ করো" : "Save Study Notes"}
+                </Button>
+                {ingestNotice && (
+                  <p className="text-[11px] text-primary font-medium">{ingestNotice}</p>
+                )}
+              </form>
             </CardContent>
           </Card>
         </div>

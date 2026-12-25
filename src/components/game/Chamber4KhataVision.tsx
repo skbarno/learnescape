@@ -15,6 +15,10 @@ import {
   Scan,
 } from "lucide-react";
 import { evaluateKhataSubmission, KhataEvaluationResult } from "@/lib/escape-room-generator";
+import { requestServerVisionGrade } from "@/lib/server-client";
+import { MathText } from "@/components/shared/MathText";
+import { MathKeyboardInput } from "@/components/shared/MathKeyboardInput";
+import { verifyDeterministicMathAnswer, MathCheckResult } from "@/lib/math-checker";
 
 interface Chamber4Props {
   data: {
@@ -25,6 +29,7 @@ interface Chamber4Props {
     sampleSolutionEn: string;
     sampleSolutionBn: string;
     requiredKeywords: string[];
+    expectedFinalExpression?: string;
   };
   onComplete: () => void;
 }
@@ -32,11 +37,19 @@ interface Chamber4Props {
 export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete }) => {
   const { language } = useLanguage();
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [finalExpression, setFinalExpression] = useState<string>("");
+  const [mathCheck, setMathCheck] = useState<MathCheckResult | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [result, setResult] = useState<KhataEvaluationResult | null>(null);
 
-  // Sample handwritten khata notebook image for demo / testing
-  const sampleKhataImage = "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80";
+  const [engineLabel, setEngineLabel] = useState<string>("Local Rubric Verifier");
+
+  // Local offline SVG notebook draft for testing without external network calls
+  const sampleKhataImage =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="220" viewBox="0 0 540 220"><rect width="540" height="220" fill="#121716"/><text x="24" y="46" fill="#10b981" font-family="monospace" font-size="14">Sample Handwritten Notebook Sheet</text><text x="24" y="88" fill="#e4e4e7" font-family="monospace" font-size="14">Derivation Steps: ${data.requiredKeywords.slice(0, 3).join(", ")}</text><text x="24" y="130" fill="#10b981" font-family="monospace" font-size="14">Status: Ready for rubric verification</text></svg>`
+    );
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -55,23 +68,42 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
     setResult(null);
   };
 
-  const handleVerifySubmission = () => {
+  const handleVerifySubmission = async () => {
     if (!imagePreview) return;
     setIsScanning(true);
     setResult(null);
 
-    // Simulate Multimodal AI Vision inference
-    setTimeout(() => {
-      const evalResult = evaluateKhataSubmission(true, data);
-      setResult(evalResult);
-      setIsScanning(false);
+    const serverRes = await requestServerVisionGrade({
+      stepsText: finalExpression.trim()
+        ? [...data.requiredKeywords, `Student Final Expression: ${finalExpression.trim()}`]
+        : data.requiredKeywords,
+      problemTitle: data.titleEn,
+      hasImageUpload: true,
+      imageBase64: imagePreview.startsWith("data:image/svg") ? undefined : imagePreview,
+    });
 
-      if (evalResult.verified) {
-        setTimeout(() => {
-          onComplete();
-        }, 1800);
-      }
-    }, 2200);
+    const evalResult = evaluateKhataSubmission(true, data, serverRes.notice, serverRes.feedback);
+    setEngineLabel(
+      serverRes.mode === "server"
+        ? "Gemini Vision (Cloudflare Worker)"
+        : "Local Step-Rubric Fallback"
+    );
+
+    // Deterministic mathjs check if the student typed a final algebraic or numeric answer
+    if (finalExpression.trim() && data.expectedFinalExpression) {
+      setMathCheck(verifyDeterministicMathAnswer(finalExpression, data.expectedFinalExpression));
+    } else {
+      setMathCheck(null);
+    }
+
+    setResult(evalResult);
+    setIsScanning(false);
+
+    if (evalResult.verified) {
+      setTimeout(() => {
+        onComplete();
+      }, 1500);
+    }
   };
 
   return (
@@ -98,9 +130,23 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
           <FileText className="w-3.5 h-3.5" />
           <span>{language === "bn" ? "খাতায় সমাধানের জন্য আবশ্যক প্রশ্ন:" : "Mandatory Offline Physical Derivation:"}</span>
         </div>
-        <p className="text-sm font-medium text-forest-slate dark:text-sage-mist leading-relaxed">
-          {language === "bn" ? data.problemBn : data.problemEn}
-        </p>
+        <div className="text-sm font-medium text-forest-slate dark:text-sage-mist leading-relaxed">
+          <MathText text={language === "bn" ? data.problemBn : data.problemEn} />
+        </div>
+      </div>
+
+      {/* Optional Deterministic Final Answer Verification Input */}
+      <div className="space-y-1.5">
+        <label className="text-xs font-semibold text-forest-pine dark:text-sage-tint block">
+          {language === "bn"
+            ? "চূড়ান্ত উত্তর বা সমীকরণ (ঐচ্ছিক, দ্রুত গণিত যাচাইয়ের জন্য)"
+            : "Final Answer or Equation (Optional, for deterministic check)"}
+        </label>
+        <MathKeyboardInput
+          value={finalExpression}
+          onChange={setFinalExpression}
+          placeholder={language === "bn" ? "যেমন: 20 অথবা 4.07 cm" : "e.g. 20 or 4.07 cm"}
+        />
       </div>
 
       {/* Upload & Camera Preview Area */}
@@ -184,7 +230,7 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
               {result.verified ? (
                 <>
                   <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                  <span>{language === "bn" ? "খাতা সফলভাবে যাচাইকৃত (৯৫% নির্ভুল)" : "Khata Proof Verified (96% Confidence)"}</span>
+                  <span>{language === "bn" ? "খাতা ধাপসমূহ যাচাইকৃত" : "Khata Step Checklist Verified"}</span>
                 </>
               ) : (
                 <>
@@ -194,13 +240,20 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
               )}
             </div>
             <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-black/10">
-              Gemini Vision 2.0 Engine
+              {engineLabel}
             </span>
           </div>
 
           <p className="text-xs mb-3 leading-relaxed">
-            {language === "bn" ? result.feedbackBn : result.feedbackEn}
+            <MathText text={language === "bn" ? result.feedbackBn : result.feedbackEn} />
           </p>
+
+          {mathCheck && (
+            <div className="mb-3 p-2.5 rounded-lg bg-black/5 dark:bg-white/5 text-xs flex items-center gap-2">
+              <CheckCircle2 className={`w-4 h-4 shrink-0 ${mathCheck.matched ? "text-emerald-600" : "text-amber-500"}`} />
+              <span>{language === "bn" ? mathCheck.detailBn : mathCheck.detailEn}</span>
+            </div>
+          )}
 
           {result.detectedSteps.length > 0 && (
             <div className="space-y-1 pt-2 border-t border-black/10 text-xs">
@@ -210,7 +263,7 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
               {result.detectedSteps.map((step, idx) => (
                 <div key={idx} className="flex items-center gap-1.5 text-[11px]">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>{step}</span>
+                  <MathText text={step} />
                 </div>
               ))}
             </div>

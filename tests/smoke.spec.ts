@@ -1,0 +1,202 @@
+import { test, expect } from "@playwright/test";
+
+test.describe("Learnescape v2 Full E2E Verification", () => {
+  test("1. Public home page, Bangla default, 3D upright characters, zero dev slop", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    await expect(page).toHaveTitle(/Learnescape/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+
+    const bodyText = await page.locator("body").innerText();
+    expect(bodyText).toContain("যেকোনো অধ্যায়কে");
+    for (const banned of ["Step 1 Active", "Development Roadmap", "Teacher Portal", "For Teachers"]) {
+      expect(bodyText).not.toContain(banned);
+    }
+
+    const canvas = page.locator("canvas").first();
+    await expect(canvas).toBeVisible();
+    const box = await canvas.boundingBox();
+    expect(box?.width).toBeGreaterThan(200);
+    expect(box?.height).toBeGreaterThan(200);
+  });
+
+  test("2. Removed teacher routes return 404 cleanly", async ({ page }) => {
+    const r1 = await page.goto("/teacher");
+    expect(r1?.status()).toBe(404);
+    const r2 = await page.goto("/for-teachers");
+    expect(r2?.status()).toBe(404);
+  });
+
+  test("3. Guest can play Class 9 Physics Ch 1 Science Lab + KaTeX + 4-part CQ + Variant retry", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/app/escape/phy-c9-ch01");
+    await page.waitForTimeout(1800);
+
+    const guestText = await page.locator("body").innerText();
+    expect(guestText).toContain("অতিথি মোড");
+
+    // Expand compact world objective list and verify 7 stations
+    await page.locator('button:has-text("লক্ষ্য (0/৭ সম্পন্ন)")').first().click();
+
+    // Open Station 1: Whiteboard SI Match
+    await page.getByTestId("objective-item-1").click();
+    await expect(page.getByTestId("station-task-panel-1")).toBeVisible();
+    await expect(page.locator("span.katex").first()).toBeVisible();
+
+    // Open Station 4: Computer Terminal MCQ + test variant retry
+    await page.locator('button[aria-label="Close station panel"]').first().click();
+    await page.getByTestId("objective-item-4").click();
+    await expect(page.getByTestId("station-task-panel-4")).toBeVisible();
+    await page.locator('button:has-text("i ও iii")').first().click();
+    await page.locator('button:has-text("লক মেলান")').first().click();
+    const variantBtn = page.locator('button:has-text("নতুন প্রশ্ন চেষ্টা করো")').first();
+    await expect(variantBtn).toBeVisible();
+    await variantBtn.click();
+    await expect(page.locator("body")).toContainText("বিকল্প যাচাই");
+
+    // Open Station 5: Professor's Desk CQ (4 parts ক-ঘ)
+    await page.locator('button[aria-label="Close station panel"]').first().click();
+    await page.getByTestId("objective-item-5").click();
+    const cqText = await page.locator("body").innerText();
+    expect(cqText).toContain("ক (জ্ঞানমূলক");
+    expect(cqText).toContain("ঘ (উচ্চতর দক্ষতামূলক");
+  });
+
+  test("4. Demo student login, Sathi Voice Guide tour, Class 5 empty state, Wardrobe & Season 1", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/demo-user");
+    await page.waitForURL("**/app");
+
+    const dialog = page.locator('[role="dialog"]').first();
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(dialog).toContainText("সাথী");
+    await page.locator('button:has-text("গাইড স্কিপ করুন")').first().click();
+
+    await page.locator('button:has-text("শ্রেণি বদল")').first().click();
+    await page.locator("select").first().selectOption({ index: 4 });
+    await page.locator('button:has-text("নিশ্চিত করো")').first().click();
+    await expect(page.locator("body")).toContainText("যুক্ত করা হয়নি");
+
+    await page.goto("/app/leaderboard");
+    const lbText = await page.locator("body").innerText();
+    expect(lbText).toContain("@tanvir_09");
+    expect(lbText).not.toContain("Tanvir Ahmed");
+
+    await page.goto("/app/my-games");
+    await page.locator('button:has-text("আলোর প্রতিসরণ")').first().click();
+    await page.locator('button:has-text("পরিকল্পনা দেখো")').first().click();
+    await page.locator('button:has-text("গেম তৈরি ও সেভ করো")').first().click();
+    await expect(page.locator("body")).toContainText("দ্বিতীয় ধাপের উত্তর-যাচাই সম্পন্ন");
+
+    await page.goto("/app/progress");
+    await expect(page.locator("body")).toContainText("সিজন ১");
+  });
+
+  test("5. Full-index RAG retrieval returns right chapter with page citation + KaTeX + Judge routes", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/demo-user");
+    await page.waitForURL("**/app");
+    await page.goto("/app/tutor");
+    await page.waitForTimeout(800);
+
+    // Retrieval must cite NCTB Physics chapter & page from public/data/nctb-physics-index.json and render KaTeX
+    const ragInput = page.locator('input[placeholder*="গতিশক্তি"], input[placeholder*="kinetic"]').first();
+    await ragInput.fill("ভার্নিয়ার ধ্রুবক VC স্ক্রু গেইজ");
+    await page.locator('button:has-text("জিজ্ঞাসা"), button:has-text("Ask")').first().click();
+    await page.waitForTimeout(2500);
+    await expect(page.locator("span.katex").first()).toBeVisible();
+    const tutorBody = await page.locator("body").innerText();
+    expect(tutorBody).toContain("অধ্যায় 1");
+    expect(tutorBody).toContain("পৃষ্ঠা");
+
+    for (const route of ["/demo", "/requirements", "/architecture", "/data", "/security", "/presentation"]) {
+      const resp = await page.goto(route);
+      expect(resp?.status()).toBe(200);
+    }
+    const presText = await page.locator("body").innerText();
+    expect(presText).toContain("Team Roster");
+    expect(presText).toContain("Nexment Global");
+    expect(presText).toContain("Sandipta Karmakar");
+  });
+
+  test("8. Docs hub, YC pitch deck, SVG diagrams, Admin CMS toggle & AI crawler endpoints", async ({ page }) => {
+    const resp = await page.goto("/docs");
+    expect(resp?.status()).toBe(200);
+    const body = await page.locator("body").innerText();
+    expect(body).toContain("YC-Style Pitch Deck");
+    expect(body).toContain("$100.1M Modeled Annual Revenue Capacity");
+    expect(body).toContain("Sandipta Karmakar");
+    expect(body).toContain("Challenge 3.1");
+    await expect(page.locator('svg[aria-label="Learnescape System Architecture Diagram"]')).toBeVisible();
+
+    const searchBox = page.getByLabel("Search documentation sections");
+    await searchBox.fill("Team Nexment Global");
+    await expect(page.locator("#team-roster")).toBeVisible();
+    await page.getByRole("button", { name: "Clear" }).click();
+
+    for (const staticPath of ["/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"]) {
+      const staticResp = await page.request.get(staticPath);
+      expect(staticResp.status()).toBe(200);
+    }
+  });
+
+  test("6. Mobile 390px responsiveness without horizontal overflow", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(4);
+  });
+
+  test("7. Two-browser cross-context Firestore multiplayer room & friend invite", async ({ browser }) => {
+    const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const pageA = await ctxA.newPage();
+    const pageB = await ctxB.newPage();
+
+    try {
+      await pageA.goto("/demo-user");
+      await pageA.waitForURL("**/app");
+      await pageA.goto("/app/friends");
+      await pageA.locator('button:has-text("লাইভ আমন্ত্রণ তৈরি"), button:has-text("Create Live Invite")').first().click();
+      await expect(pageA.locator("body")).toContainText(/inv_\d{6}_[a-z0-9]+/, { timeout: 12000 });
+
+      const bodyA = await pageA.locator("body").innerText();
+      const invMatch = bodyA.match(/inv_\d{6}_[a-z0-9]+/);
+      expect(invMatch).toBeTruthy();
+      const inviteId = invMatch![0];
+
+      // Browser A enters the room
+      await pageA.locator('button:has-text("সরাসরি খেলো"), button:has-text("Instant AI")').first().click();
+      await pageA.waitForURL("**/app/escape/**");
+
+      // Browser B logs in as a second distinct student (@sadia_peer) and opens invite link
+      await pageB.goto("/demo-user");
+      await pageB.waitForURL("**/app");
+      await pageB.evaluate(() => {
+        const raw = localStorage.getItem("l2s_active_user");
+        if (raw) {
+          const u = JSON.parse(raw);
+          u.id = "sadia-peer-uuid";
+          u.username = "sadia_peer";
+          u.name = "Sadia Peer";
+          localStorage.setItem("l2s_active_user", JSON.stringify(u));
+        }
+      });
+      await pageB.goto(`/app/friends?invite=${inviteId}`);
+      await pageB.waitForTimeout(2500);
+      await expect(pageB.locator("body")).toContainText(/আমন্ত্রণ জানিয়েছেন|invited you/);
+      await pageB.locator('button:has-text("আমন্ত্রণ গ্রহণ"), button:has-text("Accept")').first().click();
+      await pageB.waitForURL("**/app/escape/**");
+      await pageB.waitForTimeout(2500);
+
+      // Both separate browser contexts sync live over Firestore
+      await expect(pageB.locator("body")).toContainText("Firestore Live Sync");
+      await expect(pageA.locator('[data-testid="remote-peer-sadia_peer"]')).toBeVisible({ timeout: 10000 });
+      await expect(pageB.locator('[data-testid="remote-peer-tanvir_09"]')).toBeVisible({ timeout: 10000 });
+    } finally {
+      await ctxA.close();
+      await ctxB.close();
+    }
+  });
+});

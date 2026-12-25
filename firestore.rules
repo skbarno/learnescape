@@ -1,0 +1,218 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model (LearnEscape - learnescape-4c2c1)
+// ============================================================================
+//
+// NOTE ON AUTHENTICATION MODEL:
+// Firebase Anonymous Auth is disabled in the learnescape-4c2c1 Firebase Console.
+// Therefore, these collections use a capability-bearer model (exact document ID
+// required for `get`/`create`/`update`, with `list` and `delete` denied) paired
+// with strict schema validation and size bounds. See caveats at the bottom of
+// each collection's notes before deploying to production.
+//
+// Collection: multiplayer_rooms
+// Document ID: {roomCode} matching ^[0-9]{6}$ (6-digit room capability code)
+// Fields:
+//   - code: string (required, must equal roomCode and match ^[0-9]{6}$, immutable)
+//   - chapterId: string (required, 1..64 chars, immutable once game starts)
+//   - mode: string (required, enum: 'race' | 'coop', immutable once game starts)
+//   - status: string (required, enum: 'waiting' | 'in_progress' | 'completed')
+//   - hostHandle: string (required, 2..32 chars, immutable once game starts)
+//   - players: map (required, 1..8 entries keyed by player handle/id)
+//   - updatedAt: int (required, >= 0, epoch timestamp in ms)
+//   - messages: list (optional, 0..40 items for preset quick-chat messages)
+//
+// Collection: friend_invites
+// Document ID: {inviteId} matching ^[A-Za-z0-9_-]{6,32}$
+// Fields:
+//   - inviteId: string (required, must equal path inviteId, immutable)
+//   - fromHandle: string (required, 1..40 chars, immutable)
+//   - toHandle: string (required, 1..40 chars, immutable)
+//   - chapterId: string (required, 1..64 chars, immutable)
+//   - mode: string (required, enum: 'race' | 'coop', immutable)
+//   - roomCode: string (required, matches ^[0-9]{6}$, immutable)
+//   - status: string (required, enum: 'pending' | 'accepted' | 'declined')
+//   - createdAt: int (required, >= 0, epoch timestamp in ms, immutable)
+//   - updatedAt: int (required, >= 0, epoch timestamp in ms)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.matches('^[0-9]{6}$');
+    }
+
+    function isValidInviteId(inviteId) {
+      return inviteId is string && inviteId.matches('^[A-Za-z0-9_-]{6,32}$');
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['race', 'coop'];
+    }
+
+    // ========================================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ========================================================================
+
+    function isValidMultiplayerRoom(data, roomCode) {
+      let requiredFields = ['code', 'chapterId', 'mode', 'status', 'hostHandle', 'players', 'updatedAt'];
+      let allowedFields = ['code', 'chapterId', 'mode', 'status', 'hostHandle', 'players', 'updatedAt', 'messages'];
+
+      return data.keys().hasAll(requiredFields) &&
+        data.keys().hasOnly(allowedFields) &&
+        isValidRoomCode(roomCode) &&
+        data.code is string &&
+        data.code == roomCode &&
+        isBoundedString(data.chapterId, 1, 64) &&
+        isValidMode(data.mode) &&
+        data.status is string &&
+        data.status in ['waiting', 'in_progress', 'completed'] &&
+        isBoundedString(data.hostHandle, 2, 32) &&
+        data.players is map &&
+        data.players.size() >= 1 &&
+        data.players.size() <= 8 &&
+        data.updatedAt is int &&
+        data.updatedAt >= 0 &&
+        (!('messages' in data) || (data.messages is list && data.messages.size() <= 40));
+    }
+
+    function isValidRoomStateTransition() {
+      let prevStatus = resource.data.status;
+      let nextStatus = request.resource.data.status;
+      let lobbyOrConfigUnchanged =
+        prevStatus == 'waiting' ||
+        areImmutableFieldsUnchanged(['chapterId', 'mode', 'hostHandle']);
+
+      return areImmutableFieldsUnchanged(['code']) &&
+        lobbyOrConfigUnchanged &&
+        (
+          (prevStatus == 'waiting' && nextStatus in ['waiting', 'in_progress', 'completed']) ||
+          (prevStatus == 'in_progress' && nextStatus in ['in_progress', 'completed']) ||
+          (prevStatus == 'completed' && nextStatus == 'completed')
+        );
+    }
+
+    function isValidFriendInvite(data, inviteId) {
+      let allFields = [
+        'inviteId',
+        'fromHandle',
+        'toHandle',
+        'chapterId',
+        'mode',
+        'roomCode',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return data.keys().hasAll(allFields) &&
+        data.keys().hasOnly(allFields) &&
+        isValidInviteId(inviteId) &&
+        data.inviteId is string &&
+        data.inviteId == inviteId &&
+        isBoundedString(data.fromHandle, 1, 40) &&
+        isBoundedString(data.toHandle, 1, 40) &&
+        isBoundedString(data.chapterId, 1, 64) &&
+        isValidMode(data.mode) &&
+        isValidRoomCode(data.roomCode) &&
+        data.status is string &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.createdAt is int &&
+        data.createdAt >= 0 &&
+        data.updatedAt is int &&
+        data.updatedAt >= 0;
+    }
+
+    function isValidInviteStateTransition() {
+      let prevStatus = resource.data.status;
+      let nextStatus = request.resource.data.status;
+
+      return areImmutableFieldsUnchanged([
+          'inviteId',
+          'fromHandle',
+          'toHandle',
+          'chapterId',
+          'mode',
+          'roomCode',
+          'createdAt'
+        ]) &&
+        (
+          (prevStatus == 'pending' && nextStatus in ['pending', 'accepted', 'declined']) ||
+          nextStatus == prevStatus
+        );
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    match /multiplayer_rooms/{roomCode} {
+      // Capability-holder get by exact 6-digit code; deny collection queries to prevent scraping
+      allow get: if isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isValidMultiplayerRoom(request.resource.data, roomCode);
+      allow update: if isValidMultiplayerRoom(request.resource.data, roomCode) &&
+        isValidRoomStateTransition();
+      allow delete: if false;
+    }
+
+    match /friend_invites/{inviteId} {
+      // Capability-holder get by exact inviteId; deny collection queries to prevent scraping
+      allow get: if isValidInviteId(inviteId);
+      allow list: if false;
+
+      allow create: if isValidFriendInvite(request.resource.data, inviteId) &&
+        request.resource.data.status == 'pending';
+      allow update: if isValidFriendInvite(request.resource.data, inviteId) &&
+        isValidInviteStateTransition();
+      allow delete: if false;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

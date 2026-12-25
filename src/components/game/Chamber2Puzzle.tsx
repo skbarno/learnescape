@@ -2,7 +2,10 @@
 
 import React, { useState } from "react";
 import { useLanguage } from "@/lib/language-context";
-import { Lock, Unlock, KeyRound, HelpCircle, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
+import { verifyDeterministicMathAnswer } from "@/lib/math-checker";
+import { MathText } from "@/components/shared/MathText";
+import { MathKeyboardInput } from "@/components/shared/MathKeyboardInput";
+import { KeyRound, HelpCircle, CheckCircle2, AlertCircle, ArrowRight, RefreshCw } from "lucide-react";
 
 interface Chamber2Props {
   data: {
@@ -25,111 +28,132 @@ export const Chamber2Puzzle: React.FC<Chamber2Props> = ({ data, onComplete, onPe
   const [showHint, setShowHint] = useState(false);
   const [errorStatus, setErrorStatus] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [variantOffset, setVariantOffset] = useState(0);
+
+  // If retry requested, swap formula parameter so the student never sees the identical question twice
+  const activePromptBn =
+    variantOffset === 0
+      ? data.promptBn
+      : `বিকল্প যাচাই: $u = 4\\text{ m/s}$, $a = ${2 + variantOffset}\\text{ m/s}^2$ এবং $t = 3\\text{ s}$ হলে শেষ বেগ $v = u + at$ কত m/s হবে?`;
+  const activePromptEn =
+    variantOffset === 0
+      ? data.promptEn
+      : `Variant Check: Given $u = 4\\text{ m/s}$, $a = ${2 + variantOffset}\\text{ m/s}^2$, and $t = 3\\text{ s}$, find $v = u + at$.`;
+  const expectedTarget = variantOffset === 0 ? data.correctAnswer : String(4 + (2 + variantOffset) * 3);
 
   const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputValue.trim()) return;
 
     const cleanedInput = inputValue.trim().toLowerCase();
-    const cleanedTarget = data.correctAnswer.trim().toLowerCase();
+    const cleanedTarget = expectedTarget.trim().toLowerCase();
+    const deterministic = verifyDeterministicMathAnswer(inputValue, expectedTarget);
 
-    if (cleanedInput === cleanedTarget) {
+    if (cleanedInput === cleanedTarget || deterministic.matched) {
       setIsSuccess(true);
       setErrorStatus(null);
       setTimeout(() => {
         onComplete();
-      }, 1200);
+      }, 1100);
     } else {
       setErrorStatus(
         language === "bn"
-          ? "ভুল কোড! চেম্বার সিকিউরিটি অ্যালার্ম ট্রিগার হয়েছে (-৩০ সেকেন্ড জরিমানা)।"
-          : "Incorrect decryption code. Chamber security alarm triggered (-30s penalty)."
+          ? "ভুল উত্তর! ক্লু দেখো অথবা নতুন প্রশ্ন নিয়ে চেষ্টা করো (-৩০ সেকেন্ড)।"
+          : "Incorrect answer. Check the hint or try a fresh variant (-30s)."
       );
       onPenalty(30);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-sage-tint/40 dark:border-forest-pine/30 pb-4">
-        <div className="flex items-center gap-2 text-xs font-semibold text-sage-primary uppercase tracking-wider mb-1">
+    <div className="space-y-5">
+      <div className="border-b border-border/60 pb-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-primary uppercase tracking-wider mb-1">
           <KeyRound className="w-4 h-4" />
-          <span>{language === "bn" ? "চেম্বার ২: বিশ্লেষণী সমীকরণ ধাঁধা" : "Chamber 2: Analytical Conundrum"}</span>
+          <span>{language === "bn" ? "চেম্বার ২: বিশ্লেষণী সমীকরণ ধাঁধা" : "Chamber 2: Analytical Formula Lock"}</span>
         </div>
-        <h3 className="text-xl font-bold text-forest-slate dark:text-sage-mist">
+        <h3 className="text-lg font-bold text-foreground">
           {language === "bn" ? data.titleBn : data.titleEn}
         </h3>
       </div>
 
-      <div className="p-4 rounded-xl bg-sage-mist/50 dark:bg-forest-obsidian/60 border border-sage-tint/60 dark:border-forest-pine/40">
-        <p className="text-base font-medium text-forest-slate dark:text-sage-mist leading-relaxed">
-          {language === "bn" ? data.promptBn : data.promptEn}
-        </p>
+      <div className="p-4 rounded-xl bg-muted/40 border border-border">
+        <div className="text-sm sm:text-base font-medium text-foreground leading-relaxed">
+          <MathText text={language === "bn" ? activePromptBn : activePromptEn} />
+        </div>
       </div>
 
-      {/* Input Form */}
       <form onSubmit={handleVerify} className="space-y-4">
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-forest-pine dark:text-sage-tint mb-2">
-            {language === "bn" ? "ডিক্রিপশন কোড ইনপুট" : "Chamber Decryption Code"}
+          <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+            {language === "bn" ? "উত্তর বা সমীকরণ লিখুন" : "Enter Answer or Formula"}
           </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder={language === "bn" ? "সংখ্যা বা কোড লিখুন..." : "Enter numeric code or value..."}
-              disabled={isSuccess}
-              className="flex-1 px-4 py-3 rounded-xl border border-sage-tint dark:border-forest-pine bg-white dark:bg-forest-slate text-forest-slate dark:text-sage-mist font-mono text-lg font-bold focus:outline-none focus:ring-2 focus:ring-sage-primary"
-            />
+          <MathKeyboardInput
+            value={inputValue}
+            onChange={setInputValue}
+            placeholder={language === "bn" ? "সংখ্যা বা সূত্র লিখুন..." : "Enter numeric value or LaTeX..."}
+            ariaLabel="Chamber equation input"
+          />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setVariantOffset((v) => v + 1);
+                setInputValue("");
+                setErrorStatus(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{language === "bn" ? "নতুন প্রশ্ন চেষ্টা করো" : "New Question Variant"}</span>
+            </button>
             <button
               type="submit"
               disabled={isSuccess || !inputValue.trim()}
-              className="px-6 py-3 rounded-xl bg-sage-primary text-forest-offwhite font-semibold text-sm hover:bg-sage-primary/90 disabled:opacity-50 transition-all flex items-center gap-2 shadow-md shrink-0"
+              className="px-6 py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 disabled:opacity-50 transition-all flex items-center gap-2 shadow-md shrink-0"
             >
-              <span>{language === "bn" ? "কোড যাচাই" : "Verify Code"}</span>
+              <span>{language === "bn" ? "উত্তর যাচাই করুন" : "Verify Answer"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
       </form>
 
-      {/* Hint Accordion */}
-      <div className="pt-2">
+      <div className="pt-1">
         {!showHint ? (
           <button
+            type="button"
             onClick={() => setShowHint(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-primary hover:text-sage-primary/80 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:opacity-80"
           >
             <HelpCircle className="w-4 h-4" />
-            <span>{language === "bn" ? "এআই শিক্ষক ক্লু দেখুন" : "Request AI Teacher Formula Clue"}</span>
+            <span>{language === "bn" ? "গাইডের সংকেত দেখুন" : "Show Guide Hint"}</span>
           </button>
         ) : (
-          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-700/40 text-xs text-amber-900 dark:text-amber-200">
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
             <div className="font-bold mb-1 flex items-center gap-1.5">
-              <HelpCircle className="w-3.5 h-3.5 text-amber-600" />
-              <span>{language === "bn" ? "এআই শিক্ষক নোট:" : "AI Teacher Note:"}</span>
+              <HelpCircle className="w-3.5 h-3.5 text-amber-400" />
+              <span>{language === "bn" ? "সংকেত:" : "Hint:"}</span>
             </div>
-            <p>{language === "bn" ? data.hintBn : data.hintEn}</p>
+            <MathText text={language === "bn" ? data.hintBn : data.hintEn} />
           </div>
         )}
       </div>
 
-      {/* Feedback Messages */}
       {errorStatus && (
-        <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/20 border border-red-300 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorStatus}</span>
         </div>
       )}
 
       {isSuccess && (
-        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-400 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
             {language === "bn"
-              ? "কোড সঠিক! চেম্বার ২ ডিঅ্যাক্টিভেটেড। চেম্বার ৩-এ যাচ্ছি..."
-              : "Code Decrypted! Chamber 2 Disengaged. Advancing to Chamber 3 Crisis Simulation..."}
+              ? "সঠিক উত্তর! পরবর্তী চেম্বার খুলে যাচ্ছে..."
+              : "Correct! Advancing to Station 3..."}
           </span>
         </div>
       )}

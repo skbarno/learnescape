@@ -1,0 +1,26 @@
+# Learnescape - Official Project & Evaluator Guide (llms.txt)
+
+> Live URL: https://learnescape.web.app/
+> Documentation, YC Pitch Deck & Whitepaper: https://learnescape.web.app/docs
+> Zero-Login 90-Second Demo: https://learnescape.web.app/demo
+> Instant Student Workspace: https://learnescape.web.app/demo-user
+> Curriculum RAG & Lineage: https://learnescape.web.app/data
+> Competition: International AI Builders Congress 2026 - LearnSphere AI / Challenge 3.1: AI Teacher
+> Team: Nexment Global (Lead: Sandipta Karmakar, contactsandipta@gmail.com)
+> Source Repository: https://github.com/skbarno/learnescape
+
+## What Learnescape Does
+Learnescape converts Class 1-12 textbook chapters and student-uploaded PDFs/photos into playable 3D escape missions guided by an adaptive bilingual (Bangla + English) AI Teacher ("Sathi").
+
+## Key Verifiable Routes
+- `/`: Public marketing overview, interactive Try-It block, 3D escape showcase.
+- `/docs`: Full YC-style Pitch Deck, $100M ARR modeled capacity scenario, Team Nexment Global roster, inline SVG architecture & data flow diagrams, Cloudflare Worker API docs, 5 MCP servers, and Markdown/PDF/JSON export.
+- `/demo`: Zero-login 90-second judge verification showing 4-quadrant Bloom + response-latency adaptation (`3.5s` slip vs `14s` fluency cutoff), grounded RAG citations, and `0.14` abstention gate.
+- `/demo-user`: One-click entry into the student dashboard (`/app`), adaptive tutor (`/app/tutor`), custom PDF-to-3D game generator (`/app/my-games`), multiplayer friends race (`/app/friends`), and 3D Science Lab Escape (`/app/escape/phy-c9-ch01`).
+- `/requirements`: Line-by-line mapping of AIBC Challenge 3.1 (AI Teacher) & FDE (30/35/35) to live routes and 30-second verification checks.
+- `/architecture`: 9 single-responsibility AI agents, 4-quadrant Bloom policy, Cloudflare Worker edge proxy, and 5 TypeScript MCP packages (`mcp/*`).
+- `/data`: Curriculum prerequisite graph, NCTB + OpenStax RAG vector search, Bijoy legacy PDF garbage detector & vision OCR pipeline.
+- `/presentation` & `/pitchdeck`: Commercial model (B2C ~199 BDT/$6.99, B2B ~60 BDT/student, Publisher MCP SDK), $100.1M ARR scale capacity assumptions, and competitor differentiation vs Khanmigo, Duolingo, Century Tech, Coursera Coach.
+- `/security`: GuardrailAgent live PII & prompt-injection tester, `@username` minors safety, export/delete memory, 100% EN/BN parity audit.
+- `/audit`: Live diagnostic runner verifying worker health, RAG abstention, deterministic simulation harness isolation, and EN/BN parity.
+- `/llms-full.txt`: Extended technical specification & evidence reference for AI reviewers.

@@ -108,7 +108,7 @@ export const RAG_CURRICULUM_BANK: CurriculumRagChunk[] = [
       english:
         "Think about throwing a ball straight up. At its peak, it stops rising for an instant, so velocity is zero, even though Earth's gravity is still pulling downward at 9.8 meters per second squared.",
       banglish:
-        "একটা বলকে উপরের দিকে ছুড়ে দিলে, ঠিক সর্বোচ্চ পয়েন্টে এক মুহূর্তের জন্য বলটা থেমে যায়—মানে তখন তার velocity zero. কিন্তু পৃথিবীর gravity বা g সবসময় নিচের দিকে কাজ করতে থাকে।",
+        "একটা বলকে উপরের দিকে ছুড়ে দিলে, ঠিক সর্বোচ্চ পয়েন্টে এক মুহূর্তের জন্য বলটা থেমে যায়, মানে তখন তার velocity zero. কিন্তু পৃথিবীর gravity বা g সবসময় নিচের দিকে কাজ করতে থাকে।",
       bangla:
         "উপরে নিক্ষিপ্ত বস্তু সর্বোচ্চ বিন্দুতে এক মুহূর্ত স্থির থাকে, তাই তখন বেগ শূন্য হয়। কিন্তু পৃথিবীর অভিকর্ষজ ত্বরণ সব সময় নিচের দিকে কাজ করে।",
       commonVoiceAccentNote: "Calibrated for South Asian ESL cadence (speech rate 0.94x, clear consonant enunciation on 'velocity' and 'acceleration').",
@@ -168,7 +168,7 @@ export const RAG_CURRICULUM_BANK: CurriculumRagChunk[] = [
     socraticPrompt: {
       openingQuestion: "Suppose two identical cars travel at 30 km/h and 60 km/h. Why does the faster car need four times the braking distance, not twice?",
       expectedConceptKeywords: ["square", "kinetic", "energy", "work", "four", "4", "v^2", "velocity"],
-      followUpProbe: "Right—kinetic energy grows with v squared! How does stopping force relate that 4x energy to distance?",
+      followUpProbe: "Right: kinetic energy grows with v squared! How does stopping force relate that 4x energy to distance?",
       modelInsight: "Work done by brakes equals Force * distance = Delta KE. Since KE is 4x larger at 2x speed, constant braking force requires 4x stopping distance.",
     },
   },
@@ -251,7 +251,7 @@ export const RAG_CURRICULUM_BANK: CurriculumRagChunk[] = [
     socraticPrompt: {
       openingQuestion: "Even if reactant A has more grams or moles than reactant B, why can reactant A sometimes still be the limiting reactant?",
       expectedConceptKeywords: ["ratio", "coefficient", "stoichiometry", "molar", "balance", "consumed"],
-      followUpProbe: "Yes—molar ratios and molar masses matter! How would you test which reactant finishes first in 2 H2 + O2 -> 2 H2O?",
+      followUpProbe: "Yes: molar ratios and molar masses matter! How would you test which reactant finishes first in 2 H2 + O2 -> 2 H2O?",
       modelInsight: "Compare available moles divided by each reactant's stoichiometric coefficient; the smaller quotient identifies the limiting reagent.",
     },
   },
@@ -274,7 +274,7 @@ export const RAG_CURRICULUM_BANK: CurriculumRagChunk[] = [
       english:
         "Finding zero slope tells you there is a flat point, either a peak, a valley, or a saddle. Always evaluate the second derivative f double prime to prove whether you found a true maximum.",
       banglish:
-        "First derivative শূন্য ধরা মানেই কিন্তু maximum নয়—ওটা minimum-ও হতে পারে। তাই প্রমাণ সম্পূর্ণ করতে অবশ্যই second derivative নেগেটিভ কি না চেক করতে হবে।",
+        "First derivative শূন্য ধরা মানেই কিন্তু maximum নয়, ওটা minimum-ও হতে পারে। তাই প্রমাণ সম্পূর্ণ করতে অবশ্যই second derivative নেগেটিভ কি না চেক করতে হবে।",
       bangla:
         "সর্বোচ্চ বা সর্বনিম্ন মান নিশ্চিত করতে প্রথম অন্তরজ শূন্য ধরার পাশাপাশি দ্বিতীয় অন্তরজের চিহ্ন পরীক্ষা করা আবশ্যক।",
       commonVoiceAccentNote: "Mathematical English-Bangla code switching at concept boundaries.",
@@ -318,7 +318,7 @@ export const RAG_CURRICULUM_BANK: CurriculumRagChunk[] = [
       english:
         "Speed and accuracy tell two halves of the story. Fast right answers prove automaticity, while slow right answers mean the learner still needs guided reinforcement before jumping ahead.",
       banglish:
-        "শুধু উত্তর সঠিক হলেই চলবে না—কত দ্রুত উত্তর দিচ্ছে সেটাও দেখা জরুরি। খুব দ্রুত সঠিক উত্তর দিলে পরের কঠিন লেভেলে যাওয়া উচিত, আর দেরি হলে আরেকটু প্র্যাকটিস দরকার।",
+        "শুধু উত্তর সঠিক হলেই চলবে না, কত দ্রুত উত্তর দিচ্ছে সেটাও দেখা জরুরি। খুব দ্রুত সঠিক উত্তর দিলে পরের কঠিন লেভেলে যাওয়া উচিত, আর দেরি হলে আরেকটু প্র্যাকটিস দরকার।",
       bangla:
         "উত্তরের সঠিকতার পাশাপাশি কত সময়ে উত্তর দেওয়া হচ্ছে তা বিবেচনা করে পরবর্তী ধাপের কাঠিন্য নির্ধারণ করা হয়।",
       commonVoiceAccentNote: "Balanced bilingual synthesis tone.",

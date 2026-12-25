@@ -1,0 +1,38 @@
+# Learnescape - Full Technical & Commercial Evidence Summary
+
+## 1. Identity & Submission Alignment
+- Product: Learnescape ("Turn any chapter into a 3D escape game")
+- Live Deployment: https://learnescape.web.app
+- Event & Track: International AI Builders Congress 2026 - Competition 1 (LearnSphere AI -> Challenge 3.1: AI Teacher)
+- Team: Nexment Global
+  - Sandipta Karmakar (Team Leader & Product Architect, contactsandipta@gmail.com)
+  - Zawad Hossain (Full-Stack Developer)
+  - TH Nirob (NRB Collaborator & Technical Advisor, Virtual / Canada)
+  - Jannatul Fardaus Masuma (Curriculum & Learning Research)
+  - MD Mehedi Hasan Shihab (Product Testing & Student UX)
+  - Tahir Islam (Localization & Operations Support)
+
+## 2. Challenge 3.1 (AI Teacher) & FDE Rubric Evidence
+- **Learning Gains & Inclusion**: Distinct Form A (Pre-Test) & Form B (Post-Test) calculating normalized gain `g = (post - pre) / (100 - pre)`. Real student cohort telemetry is strictly isolated from the 30-learner simulated baseline benchmark (`npm run eval`).
+- **9-Agent Orchestration (`src/lib/ai-agents.ts`)**: GuardrailAgent, ProfilerAgent, RetrieverAgent, DifficultyControllerAgent, QuestionGeneratorAgent, SocraticTutorAgent, HandwritingReviewerAgent, LanguageCoachAgent, ProgressAnalystAgent.
+- **4-Quadrant Bloom x Latency Policy**:
+  1. `fast_correct` (`<= 14,000ms`): Bloom `min(6, current + 1)`, Mastery +10%.
+  2. `slow_correct` (`> 14,000ms`): Hold Bloom, Mastery +5%.
+  3. `fast_wrong_slip` (`<= 3,500ms`): Hold Bloom, tag `rapid_guess_slip`, display targeted hint.
+  4. `slow_wrong_gap` (`> 3,500ms`): Step down Bloom `max(1, current - 1)`, trigger re-teach with textbook citation.
+- **RAG Grounding & Bijoy OCR (`src/lib/rag-pipeline.ts`, `src/lib/pdf-bijoy-detector.ts`)**: Indexes NCTB Secondary Physics 2026 + OpenStax Physics/Chemistry CC BY 4.0 + private student uploads; rejects off-topic queries below similarity score `0.14`; detects corrupted legacy Bijoy PDF encodings and routes page images to Gemini Vision OCR (`/ocr`).
+- **5 Built MCP Packages (`mcp/*`, 22 tools total)**:
+  - `vision-evaluator` (`grade_khata_proof`, `extract_bengali_handwriting`, `verify_derivation_sequence`, `score_rubric`)
+  - `nctb-curriculum` (`get_class_syllabus`, `query_chapter_standards`, `search_curriculum_vectors`, `cite_page`, `check_prerequisite`)
+  - `chamber-engine` (`generate_escape_room`, `verify_chamber_lock`, `generate_pedagogical_hint`, `assign_station`, `unlock_vault`)
+  - `scholar-telemetry` (`get_scholar_profile`, `update_mastery_meter`, `award_escape_xp`, `compute_normalized_gain`)
+  - `classroom-sync` (`create_cohort_session`, `assign_escape_homework`, `flag_at_risk_learner`, `export_institutional_report`)
+- **Cloudflare Edge Proxy (`cloudflare/worker.js`)**: Keeps `GEMINI_API_KEY` solely as a Worker secret (`learnescape-gemini-proxy.nexmentglobal.workers.dev`); exposes `/health`, `/models`, `/ocr`, `/vision-grade`, `/tutor`, `/tts`, `/analyze-upload`, and `/generate-game` with per-IP rate limiting (25 req/min), payload limits, and edge caching.
+
+## 3. Modeled Business Viability & FDE-G7 ($100M Annual Revenue Scenario)
+All commercial figures below are strictly disclosed as **pre-revenue planning assumptions**:
+- **B2C Freemium Student Tier**: Free diagnostic + Chapter 1 3D escape; ~199 BDT/mo (~$1.75/mo) BD / $6.99/mo Global for unlimited custom PDF-to-3D generation, Khata photo grading, and Sathi Bangla TTS.
+- **B2B Schools & Coaching Centers**: ~60 BDT/student/mo (~$6.60/student/yr) institutional cohort analytics, CSV exports, and struggle triage alerts.
+- **B2B2C Exam-Prep & Publisher MCP SDK**: Standardized test packs + white-label MCP SDK licensing.
+- **$100.1M Modeled Scale Scenario**: 4.2M global B2C paying learners @ $15/yr blended ($63.0M) + 3.8M institutional seats @ $6.60/yr ($25.1M) + Publisher/Exam-Prep SDK licensing ($12.0M).
+- **Unit Economics**: Deterministic routing & local TF-IDF/cosine retrieval run at $0 token cost; 300s Cloudflare caching keeps variable AI COGS near ~8-14% of ARPU (`>80%` modeled gross margin).

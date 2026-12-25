@@ -4,46 +4,72 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
+    --background: 210 20% 98%;
+    --foreground: 222 28% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 5.9% 10%;
+    --card-foreground: 222 28% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 28% 10%;
+    --primary: 160 84% 31%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 186 24% 92%;
+    --secondary-foreground: 186 45% 20%;
+    --muted: 210 18% 94%;
+    --muted-foreground: 215 16% 42%;
+    --accent: 160 30% 93%;
+    --accent-foreground: 160 65% 22%;
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 18% 88%;
+    --input: 214 18% 88%;
+    --ring: 160 84% 31%;
+
     --radius: 0.75rem;
+
+    --z-sticky: 30;
+    --z-sidebar: 40;
+    --z-drawer: 50;
+    --z-modal: 60;
+    --z-toast: 70;
+
+    --shadow-subtle: 0 1px 2px 0 rgba(9, 9, 11, 0.05);
+    --shadow-elevated: 0 12px 32px -12px rgba(9, 9, 11, 0.14);
+
     --font-inter: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-hind-siliguri: "Hind Siliguri", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 6%;
-    --card-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 13%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 13%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --border: 240 3.7% 16%;
-    --input: 240 3.7% 16%;
-    --ring: 240 4.9% 83.9%;
+    --background: 220 18% 5%;
+    --foreground: 210 20% 97%;
+    --card: 220 16% 8%;
+    --card-foreground: 210 20% 97%;
+    --popover: 220 16% 9%;
+    --popover-foreground: 210 20% 97%;
+    --primary: 158 68% 46%;
+    --primary-foreground: 162 60% 6%;
+    --secondary: 215 24% 15%;
+    --secondary-foreground: 210 24% 92%;
+    --muted: 220 14% 13%;
+    --muted-foreground: 215 14% 66%;
+    --accent: 160 32% 14%;
+    --accent-foreground: 158 68% 72%;
+    --destructive: 0 68% 54%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 14% 17%;
+    --input: 220 14% 17%;
+    --ring: 158 68% 46%;
+
+    --shadow-subtle: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+    --shadow-elevated: 0 14px 36px -12px rgba(0, 0, 0, 0.65);
   }
 
   * {
     border-color: hsl(var(--border));
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 
   body {
@@ -52,7 +78,33 @@
     font-family: var(--font-inter);
     font-feature-settings: "rlig" 1, "calt" 1;
     min-height: 100vh;
-    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .type-display {
+    @apply text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.08];
+  }
+  .type-h1 {
+    @apply text-2xl sm:text-3xl font-bold tracking-tight leading-tight;
+  }
+  .type-h2 {
+    @apply text-xl sm:text-2xl font-semibold tracking-tight leading-snug;
+  }
+  .type-h3 {
+    @apply text-base sm:text-lg font-semibold leading-snug;
+  }
+  .type-body {
+    @apply text-sm sm:text-base leading-relaxed;
+  }
+  .type-caption {
+    @apply text-xs text-muted-foreground leading-normal;
   }
 }
 
@@ -70,7 +122,35 @@
   border-radius: 9999px;
 }
 
+@keyframes l2s-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.l2s-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: l2s-marquee 32s linear infinite;
+}
+
+.l2s-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .l2s-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+  }
+}
+
 .font-bangla,
+[lang="bn"] body,
 [lang="bn"] {
-  font-family: var(--font-hind-siliguri), sans-serif !important;
+  font-family: var(--font-hind-siliguri), var(--font-inter), sans-serif;
 }

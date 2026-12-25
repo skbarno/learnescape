@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useLanguage } from "@/lib/language-context";
+import { MathText } from "@/components/shared/MathText";
 import { AlertTriangle, ShieldCheck, ArrowRight, CheckCircle2, XCircle } from "lucide-react";
 
 interface Chamber3Props {
@@ -65,7 +66,7 @@ export const Chamber3Simulation: React.FC<Chamber3Props> = ({ data, onComplete }
 
       <div className="p-4 rounded-xl bg-sage-mist/50 dark:bg-forest-obsidian/60 border border-sage-tint/60 dark:border-forest-pine/40">
         <p className="text-sm md:text-base font-medium text-forest-slate dark:text-sage-mist leading-relaxed">
-          {language === "bn" ? data.scenarioBn : data.scenarioEn}
+          <MathText text={language === "bn" ? data.scenarioBn : data.scenarioEn} />
         </p>
       </div>
 
@@ -105,7 +106,7 @@ export const Chamber3Simulation: React.FC<Chamber3Props> = ({ data, onComplete }
               className={`w-full p-4 rounded-xl border text-left transition-all ${borderClasses} ${bgClasses} flex items-start justify-between gap-3`}
             >
               <span className="text-sm font-medium text-forest-slate dark:text-sage-mist">
-                {language === "bn" ? choice.textBn : choice.textEn}
+                <MathText text={language === "bn" ? choice.textBn : choice.textEn} />
               </span>
               {submitted && choice.isCorrect && (
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
