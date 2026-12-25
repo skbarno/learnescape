@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { RAG_CURRICULUM_BANK } from "@/lib/rag-knowledge-base";
+import { speakGuideLine, stopVoiceSpeech } from "@/lib/voice-guide";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,39 +57,28 @@ export const BilingualVoiceTutor: React.FC = () => {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (!("speechSynthesis" in window)) setTtsSupported(false);
+    setTtsSupported(true);
     const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
     setSttSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
     return () => {
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      stopVoiceSpeech();
     };
   }, []);
 
   const handleSpeak = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-
-    const utter = new SpeechSynthesisUtterance(scriptText);
-    utter.rate = persona.rate;
-    utter.pitch = persona.pitch;
-    utter.lang = langMode === "english" ? "en-US" : "bn-BD";
-
-    const voices = window.speechSynthesis.getVoices();
-    const matched = voices.find((v) =>
-      langMode === "english" ? v.lang.startsWith("en") : v.lang.startsWith("bn")
+    setIsSpeaking(true);
+    const lang: "bn" | "en" = langMode === "english" ? "en" : "bn";
+    speakGuideLine(
+      scriptText,
+      lang,
+      { muted: false, rate: persona.rate, volume: 0.95 },
+      () => setIsSpeaking(true),
+      () => setIsSpeaking(false)
     );
-    if (matched) utter.voice = matched;
-
-    utter.onstart = () => setIsSpeaking(true);
-    utter.onend = () => setIsSpeaking(false);
-    utter.onerror = () => setIsSpeaking(false);
-    window.speechSynthesis.speak(utter);
   };
 
   const handleStop = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopVoiceSpeech();
     setIsSpeaking(false);
   };
 

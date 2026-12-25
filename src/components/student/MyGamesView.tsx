@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useLanguage } from "@/lib/language-context";
 import { useAuth } from "@/lib/auth-context";
 import {
-  buildAndSaveCustomEscapeGame,
+  analyzeUploadAndSave,
+  buildAndSaveCustomEscapeGameAsync,
   GameBuildPlan,
   loadPrivateUploads,
   PrivateUploadRecord,
   proposeGamePlanFromPrompt,
-  validateAndSavePrivateUpload,
 } from "@/lib/game-builder-pipeline";
 import { CustomSavedGame, loadCustomSavedGames } from "@/lib/level-blueprint";
 import { reportTaskProblem } from "@/lib/task-schemas";
@@ -60,6 +60,8 @@ export function MyGamesView() {
   );
   const [uploadTextNotes, setUploadTextNotes] = useState("");
   const [lastBuildStatus, setLastBuildStatus] = useState<string | null>(null);
+  const [isAnalyzingUpload, setIsAnalyzingUpload] = useState(false);
+  const [isBuildingGame, setIsBuildingGame] = useState(false);
 
   const selectedUpload = uploads.find((u) => u.id === selectedUploadId) || null;
 
@@ -72,45 +74,67 @@ export function MyGamesView() {
     setLastBuildStatus(null);
   };
 
-  const handleCompileGame = () => {
-    if (!plan) return;
-    const { savedGame, verification } = buildAndSaveCustomEscapeGame(plan);
-    setSavedGames(loadCustomSavedGames());
-    setLastBuildStatus(
-      language === "bn" ? verification.summaryBn : verification.summaryEn
-    );
-    toast({
-      title: language === "bn" ? "গেম তৈরি সম্পন্ন!" : "Custom 3D Escape Game Ready!",
-      description: language === "bn" ? savedGame.titleBn : savedGame.titleEn,
-      variant: "success",
-    });
+  const handleCompileGame = async () => {
+    if (!plan || isBuildingGame) return;
+    setIsBuildingGame(true);
+    try {
+      const { savedGame, verification, usedServerAi } = await buildAndSaveCustomEscapeGameAsync(
+        plan,
+        selectedUpload,
+        language
+      );
+      setSavedGames(loadCustomSavedGames());
+      setLastBuildStatus(
+        `${language === "bn" ? verification.summaryBn : verification.summaryEn}${
+          usedServerAi ? (language === "bn" ? " · AI দিয়ে সম্পূর্ণ নতুন প্রশ্ন তৈরি হয়েছে!" : " · Generated fresh via AI!") : ""
+        }`
+      );
+      toast({
+        title: language === "bn" ? "নতুন ৩ডি গেম তৈরি সম্পন্ন!" : "New Custom 3D Escape Game Ready!",
+        description: language === "bn" ? savedGame.titleBn : savedGame.titleEn,
+        variant: "success",
+      });
+    } finally {
+      setIsBuildingGame(false);
+    }
   };
 
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    let textSample = uploadTextNotes.trim();
-    if (!textSample && file.type.startsWith("text")) {
-      textSample = await file.text().catch(() => "");
-    }
-    const res = validateAndSavePrivateUpload(file.name, file.size, textSample, user?.username);
-    if (!res.ok || !res.record) {
-      toast({
-        title: language === "bn" ? "আপলোড বাতিল" : "Upload rejected",
-        description: language === "bn" ? res.errorBn : res.errorEn,
-      });
-      return;
-    }
+    setIsAnalyzingUpload(true);
+    try {
+      const res = await analyzeUploadAndSave(file, uploadTextNotes, user?.username, language);
+      if (!res.ok || !res.record) {
+        toast({
+          title: language === "bn" ? "আপলোড বাতিল" : "Upload rejected",
+          description: language === "bn" ? res.errorBn : res.errorEn,
+        });
+        return;
+      }
 
-    setUploads(loadPrivateUploads(user?.username));
-    setSelectedUploadId(res.record.id);
-    setPromptInput(res.record.detectedConcepts[0]);
-    toast({
-      title: language === "bn" ? "ব্যক্তিগত নোট সংরক্ষিত" : "Private material saved",
-      description: res.record.fileName,
-      variant: "success",
-    });
+      setUploads(loadPrivateUploads(user?.username));
+      setSelectedUploadId(res.record.id);
+      const firstTopic = res.record.detectedConcepts[0] || res.record.fileName;
+      setPromptInput(firstTopic);
+      setPlan(proposeGamePlanFromPrompt(firstTopic, res.record));
+      setLastBuildStatus(null);
+      toast({
+        title: res.usedAi
+          ? language === "bn"
+            ? "পিডিএফ/ছবি পড়া সম্পন্ন! টপিক শনাক্ত হয়েছে"
+            : "Document Analyzed via AI!"
+          : language === "bn"
+          ? "ব্যক্তিগত নোট সংরক্ষিত"
+          : "Private material saved",
+        description: res.record.fileName,
+        variant: "success",
+      });
+    } finally {
+      setIsAnalyzingUpload(false);
+      e.target.value = "";
+    }
   };
 
   const handleShareGame = (game: CustomSavedGame) => {
@@ -195,7 +219,7 @@ export function MyGamesView() {
                     <div className="font-bold text-sm text-foreground">
                       {language === "bn" ? plan.conceptBn : plan.conceptEn}
                     </div>
-                    <Badge variant="outline">{plan.difficulty} · 4 Stations</Badge>
+                    <Badge variant="outline">{plan.difficulty} · {plan.stationCount} Stations</Badge>
                   </div>
 
                   <div className="space-y-1 text-muted-foreground">
@@ -217,9 +241,17 @@ export function MyGamesView() {
                   )}
 
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <Button type="button" size="sm" onClick={handleCompileGame} className="gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>{language === "bn" ? "গেম তৈরি ও সেভ করো" : "Verify & Build 3D Game"}</span>
+                    <Button type="button" size="sm" disabled={isBuildingGame} onClick={handleCompileGame} className="gap-1.5">
+                      <Sparkles className={`h-3.5 w-3.5 ${isBuildingGame ? "animate-spin" : ""}`} />
+                      <span>
+                        {isBuildingGame
+                          ? language === "bn"
+                            ? "এআই দিয়ে নতুন ৩ডি গেম ও প্রশ্ন তৈরি হচ্ছে..."
+                            : "Generating Custom 3D Game..."
+                          : language === "bn"
+                          ? "গেম তৈরি ও সেভ করো"
+                          : "Verify & Build 3D Game"}
+                      </span>
                     </Button>
                   </div>
                 </div>
@@ -250,16 +282,23 @@ export function MyGamesView() {
                 placeholder={language === "bn" ? "ঐচ্ছিক: পাতার বিষয় বা সংক্ষিপ্ত নোট লিখুন" : "Optional topic note for OCR check"}
               />
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 p-5 text-center hover:bg-primary/10 transition-colors">
-                <Upload className="h-6 w-6 text-primary mb-1.5" />
+                <Upload className={`h-6 w-6 text-primary mb-1.5 ${isAnalyzingUpload ? "animate-bounce" : ""}`} />
                 <span className="font-semibold text-foreground">
-                  {language === "bn" ? "PDF বা বইয়ের পাতার ছবি বেছে নিন" : "Select PDF or Book Page Image"}
+                  {isAnalyzingUpload
+                    ? language === "bn"
+                      ? "পিডিএফ বা ছবি পড়ে টপিক শনাক্ত করা হচ্ছে..."
+                      : "Reading document & detecting topics..."
+                    : language === "bn"
+                    ? "PDF বা বইয়ের পাতার ছবি বেছে নিন"
+                    : "Select PDF or Book Page Image"}
                 </span>
                 <span className="text-[11px] text-muted-foreground mt-0.5">
                   PDF, PNG, JPG · Max 10 MB
                 </span>
                 <input
                   type="file"
-                  accept=".pdf,image/png,image/jpeg,image/webp"
+                  accept=".pdf,image/png,image/jpeg,image/webp,.txt"
+                  disabled={isAnalyzingUpload}
                   onChange={handleUploadFile}
                   className="hidden"
                 />

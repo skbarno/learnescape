@@ -1,334 +1,1009 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useLanguage } from "@/lib/language-context";
-import { DATA_SOURCE_REGISTRY } from "@/lib/rag-knowledge-base";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/shared/ToastProvider";
+import { useAuth } from "@/lib/auth-context";
+import { TOPIC_GRAPH, QUESTION_BANK, getFullCurriculumIndex } from "@/lib/rag-pipeline";
+import { NCTB_CLASSES, SUBJECTS_CLASS_10 } from "@/lib/curriculum-data";
 import {
+  runBilingualParityAudit,
+  runSimulatedBaselineBenchmark,
+} from "@/lib/evaluation-harness";
+import { checkBackendHealth } from "@/lib/server-client";
+import { DocsDiagrams } from "@/components/docs/DocsDiagrams";
+import {
+  AIBC_CHALLENGE_AND_FDE_ALIGNMENT,
+  DOCS_DEFAULT_SECTION_ORDER,
+  DocsCmsConfig,
+  NEXMENT_GLOBAL_TEAM,
+  UNICORN_BUSINESS_MODEL,
+  evaluateDocsAccess,
+  generateDocsMarkdownExport,
+  loadDocsCmsConfig,
+  saveDocsCmsConfig,
+} from "@/lib/docs-cms";
+import {
+  ArrowRight,
+  Award,
   BookOpen,
+  CalendarClock,
+  CheckCircle2,
   Cpu,
   Database,
-  ShieldCheck,
-  CheckCircle2,
-  Server,
   Download,
   ExternalLink,
+  FileCode2,
+  FileText,
+  Layers,
+  Lock,
+  Mail,
+  Printer,
+  Rocket,
+  Search,
+  Share2,
+  Shield,
+  TrendingUp,
+  Users,
 } from "lucide-react";
 
-type DocsSection = "overview" | "architecture" | "data" | "security" | "audit";
+type ViewMode = "all" | "pitch" | "tech";
 
-function DocsHubInner() {
-  const { language } = useLanguage();
-  const searchParams = useSearchParams();
-  const initialSection = (searchParams.get("section") as DocsSection) || "overview";
-  const [section, setSection] = useState<DocsSection>(
-    ["overview", "architecture", "data", "security", "audit"].includes(initialSection)
-      ? initialSection
-      : "overview"
+const SECTION_KEYWORDS: Record<string, string> = {
+  "pitch-deck": "problem solution why now demo market opportunity traction unfair advantage vision yc pitch deck",
+  "business-model": "business model unicorn 100m arr revenue pricing b2c b2b institution sdk licensing unit economics cogs gross margin khanmigo duolingo century tech coursera coach",
+  "team-roster": "team nexment global sandipta karmakar zawad hossain th nirob jannatul masuma shihab tahir islam contributors",
+  "product-overview": "product overview feature matrix telemetry live sync 3d escape game sathi voice guide",
+  "architecture-diagrams": "system architecture diagram data flow svg pipeline 9 agents worker mcp",
+  "tech-stack-api": "tech stack nextjs threejs katex cloudflare worker api endpoints ocr vision grade tutor tts generate game mcp servers 22 tools",
+  "data-layer": "curriculum data layer nctb openstax cc by 4.0 bijoy legacy ocr rag vector 0.14 abstention mathjs explorer diya arin tasnim",
+  "ai-layer": "9 agents profiler retriever difficulty controller bloom latency 3.5s 14s socratic khata pdf to 3d blueprint",
+  "rubric-traceability": "aibc 2026 challenge 3.1 ai teacher fde domain technical governance 30 35 35 rubric evaluation",
+  "security-rai": "security responsible ai pii redaction prompt injection minors privacy export delete memory bilingual parity",
+  "scalability-roadmap": "scalability roadmap kpis normalized gain retention changelog version 3.0 serverless edge",
+};
+
+const WORKER_ROUTES = [
+  { method: "GET", route: "/health", purpose: "Live Cloudflare Worker status, model priority list, and security config." },
+  { method: "GET", route: "/models", purpose: "Lists active Gemini text & multimodal model endpoints verified at edge." },
+  { method: "POST", route: "/ocr", purpose: "Extracts Unicode Bangla + LaTeX math from textbook/student page scans (handles Bijoy fallback)." },
+  { method: "POST", route: "/vision-grade", purpose: "Step-by-step Khata handwritten solution evaluation with deterministic rubric hints." },
+  { method: "POST", route: "/tutor", purpose: "RAG-grounded Socratic & code-switched Bangla/English explanation generator." },
+  { method: "POST", route: "/tts", purpose: "Gemini native audio Bangla speech generation for Sathi voice coach." },
+  { method: "POST", route: "/analyze-upload", purpose: "Inspects uploaded PDFs/images and extracts chapters, concepts, and learning tasks." },
+  { method: "POST", route: "/generate-game", purpose: "Synthesizes a 5-station validated 3D escape blueprint tailored to the user topic/PDF." },
+];
+
+const MCP_SERVERS = [
+  {
+    pkg: "mcp/vision-evaluator",
+    server: "learnescape-vision-evaluator-mcp",
+    tools: "grade_khata_proof, extract_bengali_handwriting, verify_derivation_sequence, score_rubric",
+    scope: "Handwritten Khata step parsing & formula verification",
+  },
+  {
+    pkg: "mcp/nctb-curriculum",
+    server: "learnescape-nctb-curriculum-mcp",
+    tools: "get_class_syllabus, query_chapter_standards, search_curriculum_vectors, cite_page, check_prerequisite",
+    scope: "Class 1-12 syllabus lookup & NCTB/OpenStax passage grounding",
+  },
+  {
+    pkg: "mcp/chamber-engine",
+    server: "learnescape-chamber-engine-mcp",
+    tools: "generate_escape_room, verify_chamber_lock, generate_pedagogical_hint, assign_station, unlock_vault",
+    scope: "5-station 3D escape world blueprint generation & task binding",
+  },
+  {
+    pkg: "mcp/scholar-telemetry",
+    server: "learnescape-scholar-telemetry-mcp",
+    tools: "get_scholar_profile, update_mastery_meter, award_escape_xp, compute_normalized_gain",
+    scope: "Student Bloom mastery, latency logs & normalized gain g",
+  },
+  {
+    pkg: "mcp/classroom-sync",
+    server: "learnescape-classroom-sync-mcp",
+    tools: "create_cohort_session, assign_escape_homework, flag_at_risk_learner, export_institutional_report",
+    scope: "Institutional MCP SDK package (UI roles cleanly scoped to student & admin)",
+  },
+];
+
+export function DocsHubView() {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+
+  const [cmsConfig, setCmsConfig] = useState<DocsCmsConfig>(() => loadDocsCmsConfig());
+  const [viewMode, setViewMode] = useState<ViewMode>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [workerStatus, setWorkerStatus] = useState<string>("Checking live Cloudflare Worker...");
+  const [chunksCount, setChunksCount] = useState<number>(() => getFullCurriculumIndex().length);
+
+  const parity = useMemo(() => runBilingualParityAudit(), []);
+  const sim = useMemo(() => runSimulatedBaselineBenchmark(), []);
+  const totalChapters = useMemo(
+    () => SUBJECTS_CLASS_10.reduce((sum, s) => sum + s.chapters.length, 0),
+    []
   );
 
   useEffect(() => {
-    const s = searchParams.get("section") as DocsSection | null;
-    if (s && ["overview", "architecture", "data", "security", "audit"].includes(s)) {
-      setSection(s);
+    setCmsConfig(loadDocsCmsConfig());
+    setChunksCount(getFullCurriculumIndex().length);
+    let active = true;
+    checkBackendHealth()
+      .then((res) => {
+        if (!active) return;
+        setWorkerStatus(res.statusText);
+      })
+      .catch(() => {
+        if (active) setWorkerStatus("Offline / Local Grounded Fallback Active");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const accessState = evaluateDocsAccess(cmsConfig, isAdmin);
+
+  const orderedSections = useMemo(() => {
+    const byId = new Map(DOCS_DEFAULT_SECTION_ORDER.map((s) => [s.id, s]));
+    const ordered = cmsConfig.sectionOrder
+      .map((id) => byId.get(id))
+      .filter((x): x is (typeof DOCS_DEFAULT_SECTION_ORDER)[number] => Boolean(x));
+    for (const s of DOCS_DEFAULT_SECTION_ORDER) {
+      if (!ordered.some((o) => o.id === s.id)) ordered.push(s);
     }
-  }, [searchParams]);
+    return ordered.filter((sec) => {
+      const edit = cmsConfig.sectionEdits[sec.id];
+      if (!isAdmin && edit?.status === "draft") return false;
+      if (viewMode === "pitch" && sec.group !== "pitch") return false;
+      if (viewMode === "tech" && sec.group !== "tech") return false;
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      const hay = `${sec.defaultTitle} ${edit?.title ?? ""} ${edit?.customNote ?? ""} ${SECTION_KEYWORDS[sec.id] ?? ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [cmsConfig, isAdmin, searchQuery, viewMode]);
 
-  const navItems: { id: DocsSection; labelEn: string; labelBn: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: "overview", labelEn: "Platform Overview", labelBn: "প্ল্যাটফর্ম পরিচিতি", icon: BookOpen },
-    { id: "architecture", labelEn: "System Architecture", labelBn: "সিস্টেম স্থাপত্য", icon: Cpu },
-    { id: "data", labelEn: "Data Pipeline", labelBn: "ডাটা পাইপলাইন", icon: Database },
-    { id: "security", labelEn: "Security & Privacy", labelBn: "নিরাপত্তা ও গোপনীয়তা", icon: ShieldCheck },
-    { id: "audit", labelEn: "Capability Audit", labelBn: "সক্ষমতা যাচাই", icon: CheckCircle2 },
-  ];
+  const handlePrintPdf = () => {
+    if (typeof window !== "undefined") {
+      window.print();
+    }
+  };
 
-  const mcpServers = [
-    {
-      name: "learnescape-vision-evaluator-mcp",
-      tools: ["grade_khata_proof", "extract_bengali_handwriting", "verify_derivation_sequence"],
-      purpose: "Handwritten notebook step verification and OCR structuring.",
-    },
-    {
-      name: "learnescape-nctb-curriculum-mcp",
-      tools: ["get_class_syllabus", "query_chapter_standards", "search_curriculum_vectors"],
-      purpose: "NCTB Classes 1-12 syllabus metadata and Bloom taxonomy mapping.",
-    },
-    {
-      name: "learnescape-chamber-engine-mcp",
-      tools: ["generate_escape_room", "verify_chamber_lock", "generate_pedagogical_hint"],
-      purpose: "Four-chamber progression rules and Socratic hint generation.",
-    },
-    {
-      name: "learnescape-scholar-telemetry-mcp",
-      tools: ["get_scholar_profile", "update_mastery_meter", "award_escape_xp"],
-      purpose: "XP tracking, rank tiers, and mastery breakdowns.",
-    },
-    {
-      name: "learnescape-classroom-sync-mcp",
-      tools: ["create_batch_session", "assign_escape_homework", "export_institutional_report"],
-      purpose: "Teacher batch sync, mission assignments, and CSV report generation.",
-    },
-  ];
+  const handleExportMarkdown = () => {
+    const md = generateDocsMarkdownExport({
+      workerStatus,
+      parityPct: parity.bilingualCoveragePct,
+      simGainDelta: sim.deltaNormalizedGainG,
+      customEdits: cmsConfig.sectionEdits,
+    });
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "learnescape-docs-whitepaper-2026.md";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: "Downloaded Markdown documentation (.md)", variant: "success" });
+  };
 
-  const capabilityChecks = [
-    {
-      title: "Bloom Adaptive RAG Tutor",
-      route: "/app/tutor",
-      summary: "Adjusts question complexity across Bloom levels 1-6 from measured response latency.",
-    },
-    {
-      title: "Pre/Post Score Improvement Tracker",
-      route: "/app/tutor",
-      summary: "Records baseline pre-test and post-tutor scores inside local telemetry.",
-    },
-    {
-      title: "Handwritten Khata Math Grader",
-      route: "/app/tutor",
-      summary: "Inspects uploaded workbook images and step-by-step algebraic proofs.",
-    },
-    {
-      title: "Bilingual Voice Tutor",
-      route: "/app/tutor",
-      summary: "Explains scientific concepts with English and Bangla speech synthesis controls.",
-    },
-    {
-      title: "Socratic & Career Generators",
-      route: "/app/tutor",
-      summary: "Guides conceptual explanations via Socratic questions and maps skills to daily paths.",
-    },
-    {
-      title: "3D Rigged Character Engine",
-      route: "/app/arena",
-      summary: "Three rigged Mixamo GLB characters sharing locomotion clips as an optional 3D engagement layer.",
-    },
-  ];
-
-  const handleExportAuditJson = () => {
+  const handleExportJson = () => {
     const payload = {
-      project: "Learnescape",
-      author: "Sandipta Karmakar Barno",
-      verifiedAssets: {
-        characters: 3,
-        chambersPerMission: 4,
-        aiTutorModules: 5,
-        mcpServers: mcpServers.length,
-        dataSources: DATA_SOURCE_REGISTRY.length,
-      },
-      capabilities: capabilityChecks,
       exportedAt: new Date().toISOString(),
+      product: "Learnescape",
+      liveUrl: "https://learnescape.web.app",
+      event: "International AI Builders Congress 2026 - LearnSphere AI / AI Teacher",
+      team: NEXMENT_GLOBAL_TEAM,
+      telemetry: {
+        indexedChunks: chunksCount,
+        questionBankSize: QUESTION_BANK.length,
+        topicNodes: TOPIC_GRAPH.length,
+        flagshipSubjects: SUBJECTS_CLASS_10.length,
+        flagshipEscapeChapters: totalChapters,
+        classStructureSlots: NCTB_CLASSES.length,
+        bilingualParityPct: parity.bilingualCoveragePct,
+        simulatedBaselineDelta: sim.deltaNormalizedGainG,
+        workerHealth: workerStatus,
+      },
+      businessModel: UNICORN_BUSINESS_MODEL,
+      rubricAlignment: AIBC_CHALLENGE_AND_FDE_ALIGNMENT,
+      mcpServers: MCP_SERVERS,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "learnescape-technical-report.json";
+    a.download = "learnescape-docs-audit.json";
     a.click();
     URL.revokeObjectURL(url);
+    toast({ title: "Exported live JSON specification", variant: "success" });
   };
 
+  const handleCopyShareUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast({ title: "Shareable /docs URL copied", variant: "success" });
+    } catch {
+      toast({ title: "Copy failed - copy directly from browser bar", variant: "default" });
+    }
+  };
+
+  const handleUpdateDiagramCaption = (key: "archCaption" | "dataCaption", val: string) => {
+    const next: DocsCmsConfig = {
+      ...cmsConfig,
+      sectionEdits: {
+        ...cmsConfig.sectionEdits,
+        ["architecture-diagrams"]: {
+          ...cmsConfig.sectionEdits["architecture-diagrams"],
+          [key === "archCaption" ? "title" : "subtitle"]: val,
+        },
+      },
+    };
+    setCmsConfig(saveDocsCmsConfig(next));
+  };
+
+  if (!accessState.allowed) {
+    return (
+      <PublicLayout>
+        <div className="mx-auto max-w-2xl px-4 py-20 text-center space-y-6">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
+            <Lock className="h-7 w-7" />
+          </div>
+          <div className="space-y-2">
+            <Badge variant="warning">HTTP 403 - Documentation Window Closed</Badge>
+            <h1 className="text-2xl font-bold text-foreground">
+              Documentation Currently Not Available
+            </h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {accessState.reason === "disabled"
+                ? "Public visibility for /docs has been disabled by the platform administrator."
+                : `Scheduled public access window (${accessState.windowLabel}) is not currently active.`}
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button asChild variant="outline">
+              <Link href="/">Return Home</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin?tab=docs-cms">Admin Access &amp; Schedule Control</Link>
+            </Button>
+          </div>
+        </div>
+      </PublicLayout>
+    );
+  }
+
+  const isVisible = (id: string) => orderedSections.some((s) => s.id === id);
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 space-y-8">
-      <PageHeader
-        badge={language === "bn" ? "টেকনিক্যাল ডকুমেন্টেশন" : "Documentation"}
-        title={language === "bn" ? "Learnescape ডকুমেন্টেশন হাব" : "Learnescape Documentation"}
-        description={
-          language === "bn"
-            ? "আর্কিটেকচার, ডাটা পাইপলাইন, নিরাপত্তা নীতি এবং সক্ষমতা যাচাই এক পাতায়।"
-            : "Technical architecture, curriculum data grounding, privacy controls, and verified capabilities."
+    <PublicLayout>
+      <style>{`
+        @media print {
+          header, footer, nav, .no-print { display: none !important; }
+          body { background: #ffffff !important; color: #0f172a !important; }
+          .print-break-avoid { break-inside: avoid; }
         }
-        actions={
-          <Button variant="outline" size="sm" onClick={handleExportAuditJson} className="gap-1.5">
-            <Download className="h-3.5 w-3.5 text-primary" />
-            <span>{language === "bn" ? "রিপোর্ট ডাউনলোড" : "Export JSON"}</span>
-          </Button>
-        }
-      />
+      `}</style>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Sidebar Nav */}
-        <aside className="lg:col-span-3 space-y-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSection(item.id)}
-                className={`flex w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
-                  active
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                }`}
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+        <PageHeader
+          badge="Official Documentation Hub, YC Pitch Deck & Whitepaper"
+          title="Learnescape Architecture, Business Model & Technical Docs"
+          description="Complete system specification, YC-style investor & Congress pitch deck, $100M scale capacity assumptions, 9-agent architecture, 5 MCP servers, and live verified telemetry."
+          actions={
+            <div className="no-print flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={handlePrintPdf} className="gap-1.5">
+                <Printer className="h-3.5 w-3.5 text-primary" />
+                <span>Print / PDF</span>
+              </Button>
+              <Button size="sm" variant="outline" onClick={handleExportMarkdown} className="gap-1.5">
+                <Download className="h-3.5 w-3.5 text-primary" />
+                <span>Export .md</span>
+              </Button>
+              <Button size="sm" variant="outline" onClick={handleExportJson} className="gap-1.5">
+                <FileCode2 className="h-3.5 w-3.5 text-primary" />
+                <span>Export JSON</span>
+              </Button>
+              <Button size="sm" variant="outline" onClick={handleCopyShareUrl} className="gap-1.5">
+                <Share2 className="h-3.5 w-3.5 text-primary" />
+                <span>Copy Link</span>
+              </Button>
+              {isAdmin && (
+                <Button asChild size="sm" className="gap-1.5">
+                  <Link href="/admin?tab=docs-cms">
+                    <CalendarClock className="h-3.5 w-3.5" />
+                    <span>Admin Docs Controls</span>
+                  </Link>
+                </Button>
+              )}
+            </div>
+          }
+        />
+
+        {/* Control Toolbar: Search + View Filter + Access Window Indicator */}
+        <div className="no-print rounded-2xl border border-border bg-card/70 p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { key: "all", label: "All Sections (A-K)" },
+                { key: "pitch", label: "YC Pitch & Business Model" },
+                { key: "tech", label: "Technical Whitepaper & Diagrams" },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.key}
+                size="sm"
+                variant={viewMode === tab.key ? "default" : "outline"}
+                onClick={() => setViewMode(tab.key)}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{language === "bn" ? item.labelBn : item.labelEn}</span>
-              </button>
-            );
-          })}
-        </aside>
+                {tab.label}
+              </Button>
+            ))}
+          </div>
 
-        {/* Active Section */}
-        <div className="lg:col-span-9 space-y-6">
-          {section === "overview" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  {language === "bn" ? "প্রোডাক্ট ও টেকনিক্যাল সংক্ষেপ" : "Product & Technical Overview"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-muted-foreground leading-relaxed">
-                <p>
-                  Learnescape pairs a Three.js 3D exploration arena with a four-chamber curriculum progression loop (Concept Recall, Formula Puzzle, Crisis Simulation, and Handwritten Khata Verification) plus an adaptive AI Teacher Studio.
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-2">
-                  <div className="rounded-xl border border-border bg-muted/30 p-4">
-                    <div className="text-xs font-semibold text-foreground">Frontend Stack</div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      Next.js 15 App Router, React 19, TypeScript, Tailwind CSS, Framer Motion, Three.js
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-border bg-muted/30 p-4">
-                    <div className="text-xs font-semibold text-foreground">3D Asset Pipeline</div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      3 Mixamo GLB characters (Soldier, Xbot, Michelle) sharing animation clips on an HDRI stage
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-border bg-muted/30 p-4">
-                    <div className="text-xs font-semibold text-foreground">Auth &amp; Role Separation</div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      Isolated workspaces for Students (/app) and System Admin (/admin)
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          <div className="flex flex-wrap items-center gap-2 sm:w-auto w-full">
+            <div className="relative flex-1 sm:w-72">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search pitch, $100M, RAG, MCP, team..."
+                className="pl-8 h-9 text-xs"
+                aria-label="Search documentation sections"
+              />
+            </div>
+            {searchQuery && (
+              <Button size="sm" variant="ghost" onClick={() => setSearchQuery("")}>
+                Clear
+              </Button>
+            )}
+            <Badge variant="outline" className="text-[11px] font-mono">
+              Window: {accessState.windowLabel}
+            </Badge>
+          </div>
+        </div>
 
-          {section === "architecture" && (
-            <div className="space-y-4">
+        {/* Main 2-Column Layout: Sticky Anchor Nav + Document Body */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Sticky Section Jump Sidebar */}
+          <aside className="no-print lg:col-span-3 lg:sticky lg:top-20 rounded-2xl border border-border bg-card/60 p-4 space-y-3">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Section Index ({orderedSections.length})
+            </div>
+            <nav className="space-y-1" aria-label="Documentation Sections">
+              {orderedSections.map((sec) => {
+                const edit = cmsConfig.sectionEdits[sec.id];
+                return (
+                  <a
+                    key={sec.id}
+                    href={`#${sec.id}`}
+                    className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
+                  >
+                    <span className="truncate">{edit?.title || sec.defaultTitle}</span>
+                    {edit?.status === "draft" && (
+                      <Badge variant="warning" className="text-[10px]">
+                        Draft
+                      </Badge>
+                    )}
+                  </a>
+                );
+              })}
+            </nav>
+
+            <div className="border-t border-border pt-3 space-y-2 text-[11px] text-muted-foreground">
+              <div className="font-semibold text-foreground">Quick Judge Links</div>
+              <div className="flex flex-col gap-1">
+                <Link href="/demo" className="text-primary hover:underline flex items-center gap-1">
+                  <ArrowRight className="h-3 w-3" /> /demo (90s Live Flow)
+                </Link>
+                <Link href="/demo-user" className="text-primary hover:underline flex items-center gap-1">
+                  <ArrowRight className="h-3 w-3" /> /demo-user (Student App)
+                </Link>
+                <Link href="/presentation" className="text-primary hover:underline flex items-center gap-1">
+                  <ArrowRight className="h-3 w-3" /> /presentation (Commercial Case)
+                </Link>
+                <Link href="/requirements" className="text-primary hover:underline flex items-center gap-1">
+                  <ArrowRight className="h-3 w-3" /> /requirements (30s Proof Map)
+                </Link>
+                <a href="/llms.txt" className="text-primary hover:underline flex items-center gap-1">
+                  <ExternalLink className="h-3 w-3" /> /llms.txt (AI Evaluator Index)
+                </a>
+              </div>
+            </div>
+          </aside>
+
+          {/* Main Documentation & Pitch Deck Content */}
+          <main className="lg:col-span-9 space-y-8">
+            {orderedSections.length === 0 && (
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Server className="h-4 w-4 text-primary" />
-                    <span>Model Context Protocol (MCP) Packages ({mcpServers.length})</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {mcpServers.map((srv) => (
-                    <div key={srv.name} className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
-                      <div className="font-mono text-xs font-semibold text-primary break-all">
-                        {srv.name}
+                <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                  No sections match &ldquo;{searchQuery}&rdquo;. Try clearing your search filter.
+                </CardContent>
+              </Card>
+            )}
+
+            {/* A. YC-Style Pitch Deck */}
+            {isVisible("pitch-deck") && (
+              <section id="pitch-deck" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card className="border-primary/25">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge variant="default">Part I: YC-Style Pitch Deck</Badge>
+                      <span className="text-xs font-mono text-muted-foreground">
+                        International AI Builders Congress 2026 - Challenge 3.1 (AI Teacher)
+                      </span>
+                    </div>
+                    <CardTitle className="text-xl mt-2">
+                      A. Learnescape: Turn Any Textbook Chapter Into a 3D Escape Game
+                    </CardTitle>
+                    <CardDescription>
+                      Curriculum-grounded adaptive AI tutor with 4-quadrant Bloom + latency adaptation, Sathi Bangla native voice guidance, and instant PDF-to-3D escape missions.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
+                        <div className="font-semibold text-sm text-foreground">1. The Problem</div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Students spend hours playing PUBG and Free Fire yet find 50:1 classrooms and flat digital PDFs boring. Generic AI chatbots hallucinate ungrounded answers and treat a 2-second impulsive guess identically to a 25-second conceptual struggle. Meanwhile, Bangladeshi Class 1-12 learners lack Bangla-first adaptive STEM tooling.
+                        </p>
                       </div>
-                      <p className="text-xs text-muted-foreground">{srv.purpose}</p>
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {srv.tools.map((tool) => (
-                          <Badge key={tool} variant="outline" className="font-mono text-[10px]">
-                            {tool}
-                          </Badge>
+                      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-1.5">
+                        <div className="font-semibold text-sm text-foreground">2. The Solution</div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Every chapter (Class 1-12) or uploaded PDF/photo becomes an interactive 3D Escape Room. Students unlock 5 themed rooms by solving adaptive MCQs, 4-part Creative Questions (CQ), handwritten Khata paper problems graded by AI Vision + deterministic mathjs checks, and 3D lab instruments with Sathi Bangla voice coaching.
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
+                        <div className="font-semibold text-sm text-foreground">3. Why Now &amp; Product Magic</div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Lightweight Gemini Flash-Lite / Flash models behind a Cloudflare Edge Worker + client-side Three.js allow rich 3D learning labs and custom PDF-to-3D generation on mid-range mobile phones with scale-to-zero fixed server costs.
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
+                        <div className="font-semibold text-sm text-foreground">4. Market Opportunity &amp; Honest Traction</div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Initial beachhead: 37M+ Bangladeshi K-12 students and coaching batches, expanding across South Asia, MENA, and global ESL learners. Current status: Working pre-revenue production build with {chunksCount} indexed passages, {QUESTION_BANK.length} EN/BN items, and working 3D escape labs (isolated simulation benchmark only, no invented sales claimed).
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-foreground">Interactive 10-Slide Deck &amp; Live 90s Loop</div>
+                        <div className="text-muted-foreground">
+                          Inspect full keyboard-navigable slides or test the zero-login adaptive diagnosis -&gt; feedback loop live.
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button asChild size="sm" variant="outline">
+                          <Link href="/pitchdeck">Open 10-Slide Deck</Link>
+                        </Button>
+                        <Button asChild size="sm">
+                          <Link href="/demo">Launch 90s Judge Demo</Link>
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* B. Unicorn Business Model & $100M ARR Capacity */}
+            {isVisible("business-model") && (
+              <section id="business-model" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge variant="warning">FDE-D6 &amp; FDE-G7 Modeled Scenario</Badge>
+                      <span className="text-xs font-mono text-muted-foreground">
+                        Zero Unverified Revenue Claims
+                      </span>
+                    </div>
+                    <CardTitle className="text-lg flex items-center gap-2 mt-1">
+                      <TrendingUp className="h-4 w-4 text-primary" />
+                      <span>B. Unicorn-Scale Business Model &amp; $100M Annual Revenue Capacity</span>
+                    </CardTitle>
+                    <CardDescription>{UNICORN_BUSINESS_MODEL.disclosure}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-6 text-xs">
+                    {/* 3 Engines */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {UNICORN_BUSINESS_MODEL.engines.map((eng) => (
+                        <div key={eng.id} className="rounded-xl border border-border bg-muted/20 p-4 flex flex-col justify-between gap-3">
+                          <div className="space-y-1.5">
+                            <Badge variant="outline" className="text-[10px]">
+                              {eng.statusNote}
+                            </Badge>
+                            <div className="font-semibold text-sm text-foreground">{eng.tier}</div>
+                            <div className="text-[11px] text-primary font-medium">{eng.segment}</div>
+                            <p className="text-muted-foreground leading-relaxed">{eng.valueProp}</p>
+                          </div>
+                          <div className="border-t border-border pt-2 space-y-0.5 font-mono text-[11px]">
+                            <div className="text-foreground">BD: {eng.bdPrice}</div>
+                            <div className="text-muted-foreground">Global: {eng.globalPrice}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* $100M ARR Mathematical Capacity Model */}
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold text-sm text-foreground">
+                          Mathematical Path to {UNICORN_BUSINESS_MODEL.cgrsScaleModel.targetArrUsd}
+                        </div>
+                        <Badge variant="warning">Modeled Financial Assumption (Not Current Traction)</Badge>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-border text-muted-foreground">
+                              <th className="py-2 pr-3 font-medium">Revenue Pillar</th>
+                              <th className="py-2 pr-3 font-medium">Target Scale Volume</th>
+                              <th className="py-2 pr-3 font-medium">Blended ARPU</th>
+                              <th className="py-2 font-medium">Modeled ARR</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {UNICORN_BUSINESS_MODEL.cgrsScaleModel.pillars.map((p) => (
+                              <tr key={p.pillar}>
+                                <td className="py-2 pr-3 font-semibold text-foreground">{p.pillar}</td>
+                                <td className="py-2 pr-3 text-muted-foreground">{p.targetAccounts}</td>
+                                <td className="py-2 pr-3 font-mono text-foreground">{p.blendedArpu}</td>
+                                <td className="py-2 font-mono font-bold text-primary">{p.modeledArr}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                        {UNICORN_BUSINESS_MODEL.cgrsScaleModel.unitEconomics.map((u) => (
+                          <div key={u.metric} className="rounded-lg border border-border bg-card/80 p-3 space-y-1">
+                            <div className="text-[11px] text-muted-foreground">{u.metric}</div>
+                            <div className="font-mono font-bold text-sm text-foreground">{u.modeledValue}</div>
+                            <p className="text-[11px] text-muted-foreground leading-relaxed">{u.rationale}</p>
+                          </div>
                         ))}
                       </div>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
-            </div>
-          )}
 
-          {section === "data" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Pedagogical Data Sources ({DATA_SOURCE_REGISTRY.length})</CardTitle>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {DATA_SOURCE_REGISTRY.map((src) => (
-                  <div key={src.id} className="rounded-xl border border-border bg-muted/30 p-4 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold text-sm text-foreground">{src.name}</div>
-                      <Badge variant="outline" className="text-[10px]">{src.license}</Badge>
+                    {/* Competitor Comparison */}
+                    <div className="space-y-2">
+                      <div className="font-semibold text-sm text-foreground">
+                        Competitive Moat vs Global Incumbents
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-border text-muted-foreground">
+                              <th className="py-2 pr-3 font-medium">Platform</th>
+                              <th className="py-2 pr-3 font-medium">Bangla &amp; Multilingual</th>
+                              <th className="py-2 pr-3 font-medium">Latency Policy</th>
+                              <th className="py-2 pr-3 font-medium">RAG &amp; Abstention</th>
+                              <th className="py-2 font-medium">Learning Format</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {UNICORN_BUSINESS_MODEL.competitors.map((c) => (
+                              <tr key={c.product} className={c.product.includes("Learnescape") ? "bg-primary/5" : ""}>
+                                <td className="py-2 pr-3 font-semibold text-foreground">{c.product}</td>
+                                <td className="py-2 pr-3 text-muted-foreground">{c.languageFocus}</td>
+                                <td className="py-2 pr-3 text-muted-foreground">{c.latencyAware}</td>
+                                <td className="py-2 pr-3 text-muted-foreground">{c.curriculumRag}</td>
+                                <td className="py-2 text-muted-foreground">{c.worldExperience}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
-                    <p className="text-xs text-muted-foreground">{src.role}</p>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+                  </CardContent>
+                </Card>
+              </section>
+            )}
 
-          {section === "security" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Security, Privacy &amp; Guardrails</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-muted-foreground">
-                <ul className="space-y-2.5">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                    <span>
-                      Student profiles use pseudonymous `@username` handles and omit personal addresses, phone numbers, and biometrics.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                    <span>
-                      Student, Teacher, and Admin portals enforce explicit role guards (`RouteGuard`) so users cannot open another role&apos;s workspace.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                    <span>
-                      Full privacy policy and terms of service are published cleanly at{" "}
-                      <Link href="/privacy" className="text-primary underline">/privacy</Link> and{" "}
-                      <Link href="/terms" className="text-primary underline">/terms</Link>.
-                    </span>
-                  </li>
-                </ul>
-              </CardContent>
-            </Card>
-          )}
-
-          {section === "audit" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Verified Platform Capabilities</CardTitle>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {capabilityChecks.map((item) => (
-                  <div key={item.title} className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold text-sm text-foreground">{item.title}</div>
-                      <Badge variant="success">Verified</Badge>
+            {/* C. Mandatory Team Nexment Global */}
+            {isVisible("team-roster") && (
+              <section id="team-roster" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <CardTitle className="text-lg flex items-center gap-2">
+                        <Users className="h-4 w-4 text-primary" />
+                        <span>C. Team Nexment Global &amp; Verified Contributors</span>
+                      </CardTitle>
+                      <a
+                        href="https://github.com/skbarno/learnescape"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-mono text-primary hover:underline flex items-center gap-1"
+                      >
+                        <span>github.com/skbarno/learnescape</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                     </div>
-                    <p className="text-xs text-muted-foreground">{item.summary}</p>
-                    <Link
-                      href={item.route}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                    >
-                      <span>Open route ({item.route})</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </Link>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+                    <CardDescription>
+                      Submitted roster aligned with CloudCamp International AI Builders Congress 2026 entry.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                    {NEXMENT_GLOBAL_TEAM.map((member) => (
+                      <div
+                        key={member.id}
+                        className="h-full rounded-xl border border-border bg-muted/20 p-4 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-primary/40 bg-primary/15 text-xs font-bold text-primary">
+                              {member.initials}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-sm text-foreground truncate">
+                                {member.name}
+                              </div>
+                              <div className="text-[11px] text-primary font-medium truncate">
+                                {member.role}
+                              </div>
+                            </div>
+                          </div>
+                          <p className="text-muted-foreground leading-relaxed">
+                            {member.contribution}
+                          </p>
+                        </div>
+                        <div className="border-t border-border/70 pt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                          <Badge variant="outline" className="text-[10px]">
+                            {member.track} ({member.location})
+                          </Badge>
+                          {member.email && (
+                            <a
+                              href={`mailto:${member.email}`}
+                              className="inline-flex items-center gap-1 text-primary hover:underline"
+                            >
+                              <Mail className="h-3 w-3" />
+                              <span>Contact</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* D. Product Overview & Live Telemetry Sync */}
+            {isVisible("product-overview") && (
+              <section id="product-overview" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <BookOpen className="h-4 w-4 text-primary" />
+                      <span>D. Product Overview &amp; Live System Sync</span>
+                    </CardTitle>
+                    <CardDescription>
+                      Automatically synchronized with running curriculum index, question bank, evaluation harness, and Cloudflare Edge proxy.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="rounded-xl border border-border bg-muted/25 p-3">
+                        <div className="text-[11px] text-muted-foreground">Indexed Passages</div>
+                        <div className="text-xl font-bold font-mono text-primary mt-0.5">{chunksCount}</div>
+                        <div className="text-[11px] text-muted-foreground">NCTB + OpenStax RAG</div>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/25 p-3">
+                        <div className="text-[11px] text-muted-foreground">Bilingual Items</div>
+                        <div className="text-xl font-bold font-mono text-foreground mt-0.5">{QUESTION_BANK.length}</div>
+                        <div className="text-[11px] text-muted-foreground">{parity.bilingualCoveragePct}% EN/BN parity</div>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/25 p-3">
+                        <div className="text-[11px] text-muted-foreground">Flagship Subjects</div>
+                        <div className="text-xl font-bold font-mono text-foreground mt-0.5">{SUBJECTS_CLASS_10.length}</div>
+                        <div className="text-[11px] text-muted-foreground">{totalChapters} chapters · {NCTB_CLASSES.length} class slots</div>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/25 p-3">
+                        <div className="text-[11px] text-muted-foreground">Edge Worker</div>
+                        <div className="text-sm font-bold text-primary mt-1">{workerStatus}</div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
+                      <div className="font-semibold text-foreground">Core Implemented vs Modeled Capabilities</div>
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-muted-foreground">
+                        <li className="flex items-start gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+                          <span><strong className="text-foreground">Implemented:</strong> Class 1-12 syllabus selector + custom PDF/image-to-5-station 3D escape generator.</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+                          <span><strong className="text-foreground">Implemented:</strong> 4-quadrant Bloom + response latency adaptation + RAG 0.14 abstention.</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+                          <span><strong className="text-foreground">Implemented:</strong> Pre/Post Form A-&gt;B normalized gain + isolated 30-learner baseline eval.</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+                          <span><strong className="text-foreground">Implemented:</strong> 3 friendly GLB heroes (Diya, Arin, Tasnim), KaTeX + mhchem, Sathi Bangla TTS.</span>
+                        </li>
+                      </ul>
+                    </div>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* E. Interactive SVG System Architecture & Data Flow */}
+            {isVisible("architecture-diagrams") && (
+              <section id="architecture-diagrams" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Layers className="h-4 w-4 text-primary" />
+                      <span>E. System Architecture &amp; Data Flow Diagrams</span>
+                    </CardTitle>
+                    <CardDescription>
+                      Clean vector topology synchronized with src/lib/ai-agents.ts, cloudflare/worker.js, and mcp/* packages.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <DocsDiagrams
+                      editable={isAdmin}
+                      architectureNote={cmsConfig.sectionEdits["architecture-diagrams"]?.title}
+                      dataFlowNote={cmsConfig.sectionEdits["architecture-diagrams"]?.subtitle}
+                      onUpdateArchitectureNote={(val) => handleUpdateDiagramCaption("archCaption", val)}
+                      onUpdateDataFlowNote={(val) => handleUpdateDiagramCaption("dataCaption", val)}
+                    />
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* F. Tech Stack, Worker API & 5 MCP Servers */}
+            {isVisible("tech-stack-api") && (
+              <section id="tech-stack-api" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <FileCode2 className="h-4 w-4 text-primary" />
+                      <span>F. Tech Stack, Cloudflare Worker API &amp; 5 MCP Servers</span>
+                    </CardTitle>
+                    <CardDescription>
+                      Static Next.js 15 App Router + Three.js WebGL + Firebase Auth/Firestore/Hosting + Cloudflare Edge Gemini Proxy.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-5 text-xs">
+                    <div className="space-y-2">
+                      <div className="font-semibold text-foreground">Cloudflare Worker Endpoints (learnescape-gemini-proxy.nexmentglobal.workers.dev)</div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-border text-muted-foreground">
+                              <th className="py-2 pr-3 font-medium">Method</th>
+                              <th className="py-2 pr-3 font-medium">Endpoint</th>
+                              <th className="py-2 font-medium">Responsibility</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {WORKER_ROUTES.map((r) => (
+                              <tr key={r.route}>
+                                <td className="py-1.5 pr-3 font-mono text-primary font-semibold">{r.method}</td>
+                                <td className="py-1.5 pr-3 font-mono text-foreground">{r.route}</td>
+                                <td className="py-1.5 text-muted-foreground">{r.purpose}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="font-semibold text-foreground">5 Built TypeScript MCP Servers (22 Tools under mcp/)</div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {MCP_SERVERS.map((m) => (
+                          <div key={m.server} className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono font-semibold text-primary">{m.server}</span>
+                              <Badge variant="outline" className="text-[10px]">{m.pkg}</Badge>
+                            </div>
+                            <p className="text-muted-foreground">{m.scope}</p>
+                            <div className="font-mono text-[10.5px] text-foreground/80">Tools: {m.tools}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* G. Curriculum Data Layer, RAG & Bijoy OCR */}
+            {isVisible("data-layer") && (
+              <section id="data-layer" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Database className="h-4 w-4 text-primary" />
+                      <span>G. Data Layer, Grounded RAG &amp; Bijoy Legacy OCR</span>
+                    </CardTitle>
+                    <CardDescription>
+                      Verified knowledge base grounding without inventing textbook claims or silently hallucinating answers.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs text-muted-foreground leading-relaxed">
+                    <p>
+                      <strong className="text-foreground">Verified Sources:</strong> Secondary NCTB Class 9-10 Physics (2026 edition JSON chunk index with page/chapter citations), OpenStax Physics Vol. 1 and Chemistry 2e (CC BY 4.0), UCI Student Performance heuristics (Cortez &amp; Silva), and private student-uploaded PDFs/notes.
+                    </p>
+                    <p>
+                      <strong className="text-foreground">Bijoy OCR Recovery:</strong> Many Bangladesh PDFs copy as corrupted legacy ASCII fonts. Learnescape detects malformed glyph streams automatically (`src/lib/pdf-bijoy-detector.ts`) and routes page images to Gemini Vision OCR (`/ocr`) to output clean Unicode Bangla + KaTeX LaTeX math.
+                    </p>
+                    <p>
+                      <strong className="text-foreground">3D Assets &amp; Rigging Integrity:</strong> Replaces generic boxes with three upright friendly rigged GLB heroes (`Explorer Diya`, `Scientist Arin`, `Scholar Tasnim`), CC0 Poly Haven lighting (`studio_small_09_1k.hdr`), and modular 3-world escape scenes (`Science Complex`, `Ancient Library`, `Eco City`).
+                    </p>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/data">Inspect Live Vector Search &amp; Lineage</Link>
+                    </Button>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* H. AI Layer, 9 Agents & PDF-to-3D Pipeline */}
+            {isVisible("ai-layer") && (
+              <section id="ai-layer" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Cpu className="h-4 w-4 text-primary" />
+                      <span>H. 9-Agent AI Layer, 4-Quadrant Policy &amp; PDF-to-3D Generator</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-1">
+                        <div className="font-semibold text-foreground">Fast + Correct (&lt;= 14,000ms)</div>
+                        <div className="font-mono text-primary">Bloom = min(6, current + 1), Mastery +10%</div>
+                        <p className="text-muted-foreground">Fluent mastery; advances cognitive complexity.</p>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                        <div className="font-semibold text-foreground">Slow + Correct (&gt; 14,000ms)</div>
+                        <div className="font-mono text-foreground">Bloom = hold, Mastery +5%</div>
+                        <p className="text-muted-foreground">Accurate with high effort; stabilizes fluency first.</p>
+                      </div>
+                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-1">
+                        <div className="font-semibold text-foreground">Fast + Wrong (&lt;= 3,500ms)</div>
+                        <div className="font-mono text-amber-400">Bloom = hold, Tag: rapid_guess_slip</div>
+                        <p className="text-muted-foreground">Probable impulsive guess; reveals targeted hint.</p>
+                      </div>
+                      <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-1">
+                        <div className="font-semibold text-foreground">Slow + Wrong (&gt; 3,500ms)</div>
+                        <div className="font-mono text-destructive">Bloom = max(1, current - 1), Re-teach = true</div>
+                        <p className="text-muted-foreground">Conceptual gap; steps down and cites passage.</p>
+                      </div>
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed">
+                      <strong className="text-foreground">PDF/Prompt-to-3D Escape Blueprint (`src/lib/game-builder-pipeline.ts`):</strong> Analyzes student-uploaded PDFs or prompts via Cloudflare Worker `/analyze-upload` and `/generate-game`, selecting a matching 3D environment template and generating 5 interactive stations (MCQ, Creative Question, Khata Vision, Concept Puzzle) playable immediately inside Three.js.
+                    </p>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* I. AIBC Challenge 3.1 & FDE (30/35/35) Matrix */}
+            {isVisible("rubric-traceability") && (
+              <section id="rubric-traceability" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card className="border-primary/25">
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Award className="h-4 w-4 text-primary" />
+                      <span>I. AIBC 2026 Challenge 3.1 &amp; FDE (30 + 35 + 35) Evidence Matrix</span>
+                    </CardTitle>
+                    <CardDescription>
+                      Direct mapping from Idea to Unicorn judging criteria to working code and live verification routes.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="overflow-x-auto text-xs">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-border text-muted-foreground">
+                          <th className="py-2 pr-3 font-medium">Criterion</th>
+                          <th className="py-2 pr-3 font-medium">Requirement Focus</th>
+                          <th className="py-2 pr-3 font-medium">Implemented Proof</th>
+                          <th className="py-2 font-medium">Verify Route</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {AIBC_CHALLENGE_AND_FDE_ALIGNMENT.map((row) => (
+                          <tr key={row.code}>
+                            <td className="py-2 pr-3 font-semibold text-primary whitespace-nowrap">{row.code}</td>
+                            <td className="py-2 pr-3 text-foreground font-medium">{row.pillar}</td>
+                            <td className="py-2 pr-3 text-muted-foreground">{row.implementation}</td>
+                            <td className="py-2 font-mono text-foreground">{row.verificationRoute}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* J. Security, Minors Safety & Responsible AI */}
+            {isVisible("security-rai") && (
+              <section id="security-rai" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Shield className="h-4 w-4 text-primary" />
+                      <span>J. Security, Minors Safety &amp; Responsible AI Governance</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-muted-foreground">
+                    <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                      <div className="font-semibold text-foreground">Key Isolation &amp; Edge Rate Limits</div>
+                      <p>No LLM secret key exists in the static frontend bundle. All calls transit `learnescape-gemini-proxy` with 25 req/min IP throttling, payload caps, and CORS allowlisting.</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                      <div className="font-semibold text-foreground">Minors Privacy &amp; Memory Control</div>
+                      <p>Under-13 consent notice at signup, pseudonym-only leaderboards (`@username`), zero free-text stranger chat, PII redaction, and full Export/Delete learner memory.</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {/* K. Scalability, KPIs, Roadmap & Version Changelog */}
+            {isVisible("scalability-roadmap") && (
+              <section id="scalability-roadmap" className="scroll-mt-20 space-y-4 print-break-avoid">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Rocket className="h-4 w-4 text-primary" />
+                      <span>K. Scalability, KPIs, Roadmap &amp; Version Changelog</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                        <div className="font-semibold text-primary">Short Term (Q1 2027)</div>
+                        <p className="text-muted-foreground">Complete Class 6-12 NCTB Mathematics &amp; Chemistry indexpacks + 500-student Dhaka school pilot cohort measurements.</p>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                        <div className="font-semibold text-primary">Mid Term (Q3 2027)</div>
+                        <p className="text-muted-foreground">District institutional coaching portal dashboards, offline-first PWA cache for rural schools, and Android tablet optimization.</p>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                        <div className="font-semibold text-primary">Long Term (2028+)</div>
+                        <p className="text-muted-foreground">Global South Asian/MENA curriculum expansion &amp; Publisher MCP SDK ecosystem targeting $100M ARR scale capacity.</p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-border bg-card p-3 space-y-1.5">
+                      <div className="font-semibold text-foreground flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5 text-primary" />
+                        <span>Verified Version Changelog</span>
+                      </div>
+                      <ul className="space-y-1 text-muted-foreground">
+                        <li><strong className="text-foreground">v3.1 (Dec 25, 2026):</strong> Added full YC Pitch Deck, $100M ARR capacity scenario, Team Nexment Global roster, inline SVG architecture diagrams, search/PDF/Markdown export, Admin Docs schedule CMS, and `llms.txt` / `sitemap.xml` discovery.</li>
+                        <li><strong className="text-foreground">v3.0 (Dec 25, 2026):</strong> Dynamic PDF/Image/Prompt-to-5-Station 3D Escape Game builder, Sathi Gemini Native Bangla TTS across all views, Class 1-12 platform framing.</li>
+                        <li><strong className="text-foreground">v2.5 (Dec 24, 2026):</strong> Escape the Science Lab 3D multi-room world, Physics Ch. 1 NCTB RAG chunks, Vernier caliper &amp; Creative Question engine.</li>
+                      </ul>
+                    </div>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+          </main>
         </div>
       </div>
-    </div>
-  );
-}
-
-export function DocsHubView() {
-  return (
-    <PublicLayout>
-      <Suspense fallback={<div className="p-12 text-center text-sm text-muted-foreground">Loading documentation...</div>}>
-        <DocsHubInner />
-      </Suspense>
     </PublicLayout>
   );
 }

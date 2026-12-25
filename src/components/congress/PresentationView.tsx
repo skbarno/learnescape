@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { NEXMENT_GLOBAL_TEAM, UNICORN_BUSINESS_MODEL } from "@/lib/docs-cms";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -233,26 +234,43 @@ export function PresentationView() {
           </CardContent>
         </Card>
 
-        {/* Competition Team Roster (Honest TODO Placeholders per docs/TEAM.md) */}
+        {/* FDE-G7 $100M ARR Mathematical Capacity Scenario */}
+        <Card className="border-amber-500/30 bg-amber-500/5">
+          <CardHeader>
+            <CardTitle className="text-base">FDE-G7 Unicorn Scale Scenario ($100M Annual Revenue Capacity)</CardTitle>
+            <CardDescription className="text-xs">
+              {UNICORN_BUSINESS_MODEL.disclosure}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            {UNICORN_BUSINESS_MODEL.cgrsScaleModel.pillars.map((p) => (
+              <div key={p.pillar} className="rounded-lg border border-border bg-card p-3.5 space-y-1">
+                <div className="font-semibold text-foreground">{p.pillar}</div>
+                <div className="text-muted-foreground">{p.targetAccounts}</div>
+                <div className="font-mono text-primary font-bold">
+                  {p.blendedArpu} &rarr; {p.modeledArr}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Competition Team Roster */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">International AI Builders Congress 2026 Team Roster</CardTitle>
+            <CardTitle className="text-base">International AI Builders Congress 2026 Team Roster (Team Nexment Global)</CardTitle>
             <CardDescription className="text-xs">
-              Matches docs/TEAM.md structure (placeholder TODO slots preserved until final team sign-off).
+              Synced with docs/TEAM.md and official CloudCamp competition roster.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-            {[
-              { role: "Team Leader", member: "Sandipta Karmakar Barno (TODO: finalize co-lead)" },
-              { role: "Business Analyst / Data Scientist", member: "TODO" },
-              { role: "UI/UX / Frontend Engineer", member: "TODO" },
-              { role: "Backend / Data Engineer", member: "TODO" },
-              { role: "Presentation Lead", member: "TODO" },
-              { role: "NRB Collaborator / Mentor", member: "TODO" },
-            ].map((item) => (
-              <div key={item.role} className="rounded-lg border border-border bg-muted/25 p-3 space-y-1">
-                <div className="font-semibold text-foreground">{item.role}</div>
-                <div className="font-mono text-muted-foreground">{item.member}</div>
+            {NEXMENT_GLOBAL_TEAM.map((item) => (
+              <div key={item.id} className="rounded-lg border border-border bg-muted/25 p-3 space-y-1">
+                <div className="font-semibold text-foreground">{item.name}</div>
+                <div className="text-primary font-medium">{item.role}</div>
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  {item.track} ({item.location}){item.email ? ` | ${item.email}` : ""}
+                </div>
               </div>
             ))}
           </CardContent>

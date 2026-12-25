@@ -116,7 +116,29 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
     }
     const presText = await page.locator("body").innerText();
     expect(presText).toContain("Team Roster");
-    expect(presText).toContain("TODO");
+    expect(presText).toContain("Nexment Global");
+    expect(presText).toContain("Sandipta Karmakar");
+  });
+
+  test("8. Docs hub, YC pitch deck, SVG diagrams, Admin CMS toggle & AI crawler endpoints", async ({ page }) => {
+    const resp = await page.goto("/docs");
+    expect(resp?.status()).toBe(200);
+    const body = await page.locator("body").innerText();
+    expect(body).toContain("YC-Style Pitch Deck");
+    expect(body).toContain("$100.1M Modeled Annual Revenue Capacity");
+    expect(body).toContain("Sandipta Karmakar");
+    expect(body).toContain("Challenge 3.1");
+    await expect(page.locator('svg[aria-label="Learnescape System Architecture Diagram"]')).toBeVisible();
+
+    const searchBox = page.getByLabel("Search documentation sections");
+    await searchBox.fill("Team Nexment Global");
+    await expect(page.locator("#team-roster")).toBeVisible();
+    await page.getByRole("button", { name: "Clear" }).click();
+
+    for (const staticPath of ["/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"]) {
+      const staticResp = await page.request.get(staticPath);
+      expect(staticResp.status()).toBe(200);
+    }
   });
 
   test("6. Mobile 390px responsiveness without horizontal overflow", async ({ page }) => {

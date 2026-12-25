@@ -79,9 +79,24 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/docs" className="hover:text-foreground transition-colors">
+                  {t("nav.docs")}
+                </Link>
+              </li>
+              <li>
                 <Link href="/presentation" className="hover:text-foreground transition-colors">
                   {t("footer.presentation")}
                 </Link>
+              </li>
+              <li>
+                <Link href="/pitchdeck" className="hover:text-foreground transition-colors">
+                  Pitch Deck
+                </Link>
+              </li>
+              <li>
+                <a href="/llms.txt" className="hover:text-foreground transition-colors">
+                  AI Evaluator Index (llms.txt)
+                </a>
               </li>
             </ul>
           </div>

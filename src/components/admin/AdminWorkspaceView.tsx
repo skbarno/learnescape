@@ -33,6 +33,14 @@ import {
   runSimulatedBaselineBenchmark,
 } from "@/lib/evaluation-harness";
 import { checkBackendHealth, requestServerPageOcr } from "@/lib/server-client";
+import {
+  DOCS_DEFAULT_SECTION_ORDER,
+  DocsCmsConfig,
+  evaluateDocsAccess,
+  loadDocsCmsConfig,
+  resetDocsCmsConfig,
+  saveDocsCmsConfig,
+} from "@/lib/docs-cms";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
@@ -101,7 +109,8 @@ function AdminWorkspaceInner() {
     tabParam === "users" ||
     tabParam === "agents" ||
     tabParam === "curriculum" ||
-    tabParam === "monitoring"
+    tabParam === "monitoring" ||
+    tabParam === "docs-cms"
       ? tabParam
       : "users";
   const [activeTab, setActiveTab] = useState<string>(validTab);
@@ -111,7 +120,8 @@ function AdminWorkspaceInner() {
       tabParam === "users" ||
       tabParam === "agents" ||
       tabParam === "curriculum" ||
-      tabParam === "monitoring"
+      tabParam === "monitoring" ||
+      tabParam === "docs-cms"
     ) {
       setActiveTab(tabParam);
     }
@@ -143,6 +153,49 @@ function AdminWorkspaceInner() {
 
   // Tab 4: Monitoring
   const [healthStatus, setHealthStatus] = useState("Checking Cloudflare Worker proxy...");
+
+  // Tab 5: Docs CMS & Schedule
+  const [docsCms, setDocsCms] = useState<DocsCmsConfig>(loadDocsCmsConfig);
+
+  const handleSaveDocsCms = (nextCfg: DocsCmsConfig, message = "Saved /docs settings") => {
+    const saved = saveDocsCmsConfig(nextCfg);
+    setDocsCms(saved);
+    toast({ title: message, variant: "success" });
+  };
+
+  const handleApplySchedulePreset = (preset: "congress_live" | "june_window") => {
+    const next: DocsCmsConfig =
+      preset === "june_window"
+        ? {
+            ...docsCms,
+            enabled: true,
+            scheduleEnabled: true,
+            schedulePreset: "june_window",
+            scheduleStartIso: "2026-06-10T00:00",
+            scheduleEndIso: "2026-06-14T23:59",
+          }
+        : {
+            ...docsCms,
+            enabled: true,
+            scheduleEnabled: false,
+            schedulePreset: "congress_live",
+            scheduleStartIso: "2026-12-21T00:00",
+            scheduleEndIso: "2026-12-31T23:59",
+          };
+    handleSaveDocsCms(next, `Applied ${preset} window for /docs`);
+  };
+
+  const handleMoveDocsSection = (secId: string, dir: -1 | 1) => {
+    const idx = docsCms.sectionOrder.indexOf(secId);
+    if (idx < 0) return;
+    const swapIdx = idx + dir;
+    if (swapIdx < 0 || swapIdx >= docsCms.sectionOrder.length) return;
+    const nextOrder = [...docsCms.sectionOrder];
+    const tmp = nextOrder[idx];
+    nextOrder[idx] = nextOrder[swapIdx];
+    nextOrder[swapIdx] = tmp;
+    handleSaveDocsCms({ ...docsCms, sectionOrder: nextOrder }, "Updated section order");
+  };
   const parity = runBilingualParityAudit();
   const sim = runSimulatedBaselineBenchmark(30, 8);
 
@@ -315,6 +368,7 @@ function AdminWorkspaceInner() {
           <TabsTrigger value="agents">{t("sidebar.admin_agents")}</TabsTrigger>
           <TabsTrigger value="curriculum">{t("sidebar.admin_curriculum")}</TabsTrigger>
           <TabsTrigger value="monitoring">{t("sidebar.admin_telemetry")}</TabsTrigger>
+          <TabsTrigger value="docs-cms">Docs CMS &amp; Schedule</TabsTrigger>
         </TabsList>
 
         {/* 1. Users & Roles */}
@@ -728,6 +782,208 @@ function AdminWorkspaceInner() {
               </CardContent>
             </Card>
           </div>
+        </TabsContent>
+
+        {/* 5. Docs Access Control, Schedule & Section CMS */}
+        <TabsContent value="docs-cms" className="space-y-4">
+          {(() => {
+            const evalState = evaluateDocsAccess(docsCms, false);
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center justify-between gap-2">
+                      <span>Public /docs Visibility &amp; Schedule Control</span>
+                      <Badge variant={evalState.allowed ? "success" : "warning"}>
+                        {evalState.allowed ? "Public Access ON" : `Restricted (${evalState.reason})`}
+                      </Badge>
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Toggle /docs public visibility ON/OFF or configure start and end date/time availability windows.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-xs">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant={docsCms.enabled ? "default" : "outline"}
+                        onClick={() =>
+                          handleSaveDocsCms(
+                            { ...docsCms, enabled: !docsCms.enabled },
+                            `Public /docs visibility ${!docsCms.enabled ? "enabled" : "disabled"}`
+                          )
+                        }
+                      >
+                        Public Access: {docsCms.enabled ? "ON" : "OFF"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={docsCms.scheduleEnabled ? "default" : "outline"}
+                        onClick={() =>
+                          handleSaveDocsCms(
+                            { ...docsCms, scheduleEnabled: !docsCms.scheduleEnabled },
+                            `Schedule window ${!docsCms.scheduleEnabled ? "activated" : "disabled"}`
+                          )
+                        }
+                      >
+                        Schedule Window: {docsCms.scheduleEnabled ? "ON" : "OFF"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={docsCms.adminBypassPreview ? "default" : "outline"}
+                        onClick={() =>
+                          handleSaveDocsCms(
+                            { ...docsCms, adminBypassPreview: !docsCms.adminBypassPreview },
+                            "Toggled Admin preview bypass"
+                          )
+                        }
+                      >
+                        Admin Override: {docsCms.adminBypassPreview ? "ON" : "OFF"}
+                      </Button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <FormField id="docs-start" label="Start Date & Time">
+                        <Input
+                          id="docs-start"
+                          type="datetime-local"
+                          value={docsCms.scheduleStartIso}
+                          onChange={(e) =>
+                            setDocsCms((c) => ({
+                              ...c,
+                              schedulePreset: "custom",
+                              scheduleStartIso: e.target.value,
+                            }))
+                          }
+                        />
+                      </FormField>
+                      <FormField id="docs-end" label="End Date & Time">
+                        <Input
+                          id="docs-end"
+                          type="datetime-local"
+                          value={docsCms.scheduleEndIso}
+                          onChange={(e) =>
+                            setDocsCms((c) => ({
+                              ...c,
+                              schedulePreset: "custom",
+                              scheduleEndIso: e.target.value,
+                            }))
+                          }
+                        />
+                      </FormField>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleApplySchedulePreset("congress_live")}
+                      >
+                        Preset: Congress Live (Unrestricted)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleApplySchedulePreset("june_window")}
+                      >
+                        Preset: June 10 - June 14 Window
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+                      <Button size="sm" onClick={() => handleSaveDocsCms(docsCms)}>
+                        Save Schedule Settings
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setDocsCms(resetDocsCmsConfig());
+                          toast({ title: "Reset /docs settings to defaults", variant: "success" });
+                        }}
+                      >
+                        Reset Defaults
+                      </Button>
+                      <a
+                        href="/docs"
+                        className="ml-auto text-primary hover:underline font-medium"
+                      >
+                        Open /docs &rarr;
+                      </a>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Section Order, Draft/Publish &amp; Custom Notes</CardTitle>
+                    <CardDescription className="text-xs">
+                      Reorder documentation blocks or mark specific sections as Draft (hidden from non-admin visitors).
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-2 max-h-[380px] overflow-y-auto text-xs">
+                    {docsCms.sectionOrder.map((secId, idx) => {
+                      const def = DOCS_DEFAULT_SECTION_ORDER.find((d) => d.id === secId);
+                      if (!def) return null;
+                      const edit = docsCms.sectionEdits[secId] ?? {};
+                      const isDraft = edit.status === "draft";
+                      return (
+                        <div
+                          key={secId}
+                          className="rounded-lg border border-border bg-muted/20 p-2.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-foreground truncate">
+                              {idx + 1}. {edit.title || def.defaultTitle}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={idx === 0}
+                              onClick={() => handleMoveDocsSection(secId, -1)}
+                            >
+                              Up
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={idx === docsCms.sectionOrder.length - 1}
+                              onClick={() => handleMoveDocsSection(secId, 1)}
+                            >
+                              Down
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant={isDraft ? "destructive" : "outline"}
+                              onClick={() =>
+                                handleSaveDocsCms(
+                                  {
+                                    ...docsCms,
+                                    sectionEdits: {
+                                      ...docsCms.sectionEdits,
+                                      [secId]: {
+                                        ...edit,
+                                        status: isDraft ? "published" : "draft",
+                                      },
+                                    },
+                                  },
+                                  `${def.defaultTitle} set to ${isDraft ? "Published" : "Draft"}`
+                                )
+                              }
+                            >
+                              {isDraft ? "Draft" : "Published"}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </CardContent>
+                </Card>
+              </div>
+            );
+          })()}
         </TabsContent>
       </Tabs>
 

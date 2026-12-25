@@ -48,7 +48,7 @@ import {
   Trophy,
   Clock,
 } from "lucide-react";
-import { REPLAY_TOUR_EVENT } from "@/components/shared/BanglaVoiceTour";
+import { BanglaVoiceTour, REPLAY_TOUR_EVENT } from "@/components/shared/BanglaVoiceTour";
 import {
   TRIGGER_BREAK_PREVIEW_EVENT,
   loadWellbeingState,
@@ -169,7 +169,7 @@ function AppShellInner({
           </Link>
         </SidebarHeader>
 
-        <SidebarContent>
+        <SidebarContent data-tour-id="tour-sidebar">
           {navGroups.map((group) => (
             <SidebarGroup key={group.label}>
               <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
@@ -214,7 +214,7 @@ function AppShellInner({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Student Help & Voice Guide Replay Button */}
+            {/* Student Help & Voice Guide Replay Button (Contextual on Current Page) */}
             {role === "student" && user && (
               <Button
                 type="button"
@@ -222,12 +222,7 @@ function AppShellInner({
                 size="sm"
                 data-tour-id="tour-help-btn"
                 onClick={() => {
-                  if (pathname !== "/app") {
-                    router.push("/app");
-                    setTimeout(() => window.dispatchEvent(new Event(REPLAY_TOUR_EVENT)), 400);
-                  } else {
-                    window.dispatchEvent(new Event(REPLAY_TOUR_EVENT));
-                  }
+                  window.dispatchEvent(new Event(REPLAY_TOUR_EVENT));
                 }}
                 className="gap-1.5 px-2.5 text-xs border-primary/30 text-primary hover:bg-primary/10"
               >
@@ -382,6 +377,7 @@ function AppShellInner({
             </div>
           )}
           {children}
+          {role === "student" && <BanglaVoiceTour username={user?.username} />}
         </main>
 
         {/* Mobile Bottom Tab Bar (Student Role, 4 Primary Items) */}

@@ -90,6 +90,7 @@ export type LabInteractable = z.infer<typeof LabInteractableSchema>;
 export const LabLevelKitSchema = z.object({
   id: z.string(),
   chapterId: z.string(),
+  worldTheme: z.enum(["science_complex", "ancient_library", "eco_city"]).optional(),
   classLabelBn: z.string(),
   classLabelEn: z.string(),
   titleBn: z.string(),
@@ -485,16 +486,99 @@ export const PHYSICS_CH01_SCIENCE_LAB: LabLevelKit = LabLevelKitSchema.parse({
 export function buildLabKitForChapter(
   chapterId: string,
   titleBn?: string,
-  titleEn?: string
+  titleEn?: string,
+  customRoom?: {
+    sourceType?: "curriculum" | "custom_upload";
+    subjectBn?: string;
+    subjectEn?: string;
+    worldTheme?: "science_complex" | "ancient_library" | "eco_city";
+    storyIntroBn?: string;
+    storyIntroEn?: string;
+    customStations?: {
+      stationNumber: number;
+      kind: "mcq" | "short_lock" | "scenario" | "boss_open";
+      titleBn: string;
+      titleEn: string;
+      objectiveBn: string;
+      objectiveEn: string;
+      hintBn: string;
+      hintEn: string;
+      sourceCitationBn: string;
+      sourceCitationEn: string;
+    }[];
+  }
 ): LabLevelKit {
-  if (chapterId === "phy-c9-ch01" || !titleBn) {
+  if (chapterId === "phy-c9-ch01" && customRoom?.sourceType !== "custom_upload") {
     return PHYSICS_CH01_SCIENCE_LAB;
   }
+
+  if (customRoom?.sourceType === "custom_upload" && customRoom.customStations?.length) {
+    const templateStations = [
+      PHYSICS_CH01_SCIENCE_LAB.interactables[0], // Whiteboard (Room 1)
+      PHYSICS_CH01_SCIENCE_LAB.interactables[1], // Desk (Room 1/2)
+      PHYSICS_CH01_SCIENCE_LAB.interactables[3], // Computer terminal (Room 2 - opens laser barrier)
+      PHYSICS_CH01_SCIENCE_LAB.interactables[4], // Professor desk (Room 3)
+      PHYSICS_CH01_SCIENCE_LAB.interactables[6], // Exit door (Final Station)
+    ];
+
+    const digits = ["4", "8", "2", "7", "X"];
+    const customStationsList = customRoom.customStations.slice(0, 5);
+    const mappedInteractables = customStationsList.map((st, idx) => {
+      const isLast = idx === customStationsList.length - 1 || st.kind === "boss_open";
+      const base = isLast ? templateStations[4] : templateStations[Math.min(idx, 3)];
+      return {
+        ...base,
+        stationNumber: st.stationNumber || idx + 1,
+        id: `custom_st_${idx + 1}`,
+        titleBn: st.titleBn,
+        titleEn: st.titleEn,
+        objectiveBn: st.objectiveBn,
+        objectiveEn: st.objectiveEn,
+        hintBn: st.hintBn,
+        hintEn: st.hintEn,
+        doorCodeDigit: digits[idx] || "5",
+        sourceCitationBn: st.sourceCitationBn,
+        sourceCitationEn: st.sourceCitationEn,
+        worldChangeDescBn: isLast
+          ? "চূড়ান্ত নিরাপত্তা দরজা খুলে গেছে! অভিনন্দন!"
+          : `স্টেশন ${idx + 1} সম্পন্ন! কোড ডিজিট [${digits[idx]}] সংগ্রহ হয়েছে।`,
+        worldChangeDescEn: isLast
+          ? "Exit door unlocked! Escape complete!"
+          : `Station ${idx + 1} solved! Code digit [${digits[idx]}] collected.`,
+      };
+    });
+
+    const codeLen = Math.max(1, mappedInteractables.length - 1);
+    const doorCodeFull = mappedInteractables
+      .slice(0, codeLen)
+      .map((s) => s.doorCodeDigit)
+      .join("");
+
+    return LabLevelKitSchema.parse({
+      ...PHYSICS_CH01_SCIENCE_LAB,
+      id: `lab-kit-custom-${chapterId}`,
+      chapterId,
+      worldTheme: customRoom.worldTheme || "science_complex",
+      classLabelBn: customRoom.subjectBn || "কাস্টম এস্কেপ গেম",
+      classLabelEn: customRoom.subjectEn || "Custom Escape Game",
+      titleBn: titleBn || "কাস্টম ৩ডি এস্কেপ গেম",
+      titleEn: titleEn || "Custom 3D Escape Game",
+      storyIntroBn:
+        customRoom.storyIntroBn ||
+        "স্বাগতম! আমি সাথী। তোমার দেওয়া বিষয় থেকে তৈরি এই ৩ডি এস্কেপ কক্ষ জয় করতে তীর অনুসরণ করে প্রতিটি স্টেশনের চ্যালেঞ্জ সমাধান করো!",
+      storyIntroEn:
+        customRoom.storyIntroEn ||
+        "Welcome! I am Sathi. Follow the green arrow and solve each station generated from your uploaded study material to unlock the exit!",
+      interactables: mappedInteractables,
+      doorCodeFull,
+    });
+  }
+
   return LabLevelKitSchema.parse({
     ...PHYSICS_CH01_SCIENCE_LAB,
     id: `lab-kit-${chapterId}`,
     chapterId,
-    titleBn: `${titleBn}: বিজ্ঞান ল্যাব এস্কেপ`,
-    titleEn: `${titleEn || chapterId}: Science Lab Escape`,
+    titleBn: `${titleBn || chapterId}: ৩ডি এস্কেপ ল্যাব`,
+    titleEn: `${titleEn || chapterId}: 3D Escape Lab`,
   });
 }

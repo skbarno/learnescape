@@ -100,8 +100,27 @@ export function buildScienceLabWorld(
     metalness: 0.14,
   });
 
+  const themeWallHex =
+    kit.worldTheme === "ancient_library"
+      ? 0xf3e4c3
+      : kit.worldTheme === "eco_city"
+      ? 0xcfeeda
+      : 0xdce7e3;
+  const themeTrimHex =
+    kit.worldTheme === "ancient_library"
+      ? 0x5c3a1e
+      : kit.worldTheme === "eco_city"
+      ? 0x14532d
+      : 0x1e3a34;
+  const themeCeilingHex =
+    kit.worldTheme === "ancient_library"
+      ? 0x2c1e12
+      : kit.worldTheme === "eco_city"
+      ? 0x10281c
+      : 0x1f2e2b;
+
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xdce7e3,
+    color: themeWallHex,
     map: loadPbrRepeatTexture(texLoader, "/textures/lab/lab_wall_diff_1k.jpg", 6, 2, true, trackedTextures),
     normalMap: lowQuality
       ? null
@@ -130,13 +149,13 @@ export function buildScienceLabWorld(
   });
 
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x1e3a34,
+    color: themeTrimHex,
     roughness: 0.45,
     metalness: 0.35,
   });
 
   const ceilingMat = new THREE.MeshStandardMaterial({
-    color: 0x1f2e2b,
+    color: themeCeilingHex,
     roughness: 0.85,
     metalness: 0.1,
   });
@@ -420,15 +439,18 @@ export function buildScienceLabWorld(
   let exitDoorOpened = false;
   let doorBannerMesh: THREE.Mesh | null = null;
 
-  const whiteTexLocked = createWhiteboardTexture(false);
-  const whiteTexSolved = createWhiteboardTexture(true);
+  const customBoardLabel = kit.chapterId !== "phy-c9-ch01" ? kit.titleEn : undefined;
+  const whiteTexLocked = createWhiteboardTexture(false, customBoardLabel);
+  const whiteTexSolved = createWhiteboardTexture(true, customBoardLabel);
   const monTexLocked = createMonitorTexture(false);
   const monTexSolved = createMonitorTexture(true);
-  const initialDoorTex = createDoorCodeBannerTexture([null, null, null, null, null, null]);
+  const codeSlots = Math.max(1, kit.interactables.length - 1);
+  const initialDoorTex = createDoorCodeBannerTexture(Array(codeSlots).fill(null));
   trackedTextures.push(whiteTexLocked, whiteTexSolved, monTexLocked, monTexSolved, initialDoorTex);
 
-  // Build All 7 Meaningful Lab Interactables
+  // Build All Meaningful Lab Interactables
   kit.interactables.forEach((st) => {
+    const isExitDoor = st.kind === "exit_door_final";
     const grp = new THREE.Group();
     grp.position.set(st.position[0], st.position[1], st.position[2]);
     scene.add(grp);
@@ -448,7 +470,7 @@ export function buildScienceLabWorld(
       emissiveIntensity: 1.5,
     });
     const haloRing = new THREE.Mesh(
-      new THREE.TorusGeometry(st.stationNumber === 7 ? 2.1 : 1.45, 0.055, 8, 32),
+      new THREE.TorusGeometry(isExitDoor ? 2.1 : 1.45, 0.055, 8, 32),
       haloMat
     );
     haloRing.rotation.x = Math.PI / 2;
@@ -463,7 +485,7 @@ export function buildScienceLabWorld(
       roughness: 0.2,
     });
     const floatingIcon = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), iconMat);
-    floatingIcon.position.y = st.stationNumber === 7 ? 3.55 : 2.55;
+    floatingIcon.position.y = isExitDoor ? 3.55 : 2.55;
     trackMesh(floatingIcon, false, false, false);
     grp.add(floatingIcon);
     registerHit(floatingIcon);
@@ -699,7 +721,7 @@ export function buildScienceLabWorld(
       },
       animate: (elapsed: number, dt: number, isSolved: boolean, isFocused: boolean) => {
         floatingIcon.rotation.y += dt * 1.4;
-        const baseY = st.stationNumber === 7 ? 3.45 : 2.45;
+        const baseY = st.kind === "exit_door_final" ? 3.45 : 2.45;
         floatingIcon.position.y = baseY + Math.sin(elapsed * 2.8 + st.stationNumber) * 0.14;
         const sScale = isFocused ? 1.28 : 1.0;
         haloRing.scale.lerp(new THREE.Vector3(sScale, sScale, sScale), 0.15);

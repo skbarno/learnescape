@@ -10,7 +10,7 @@ import * as THREE from "three";
  * - Overhead Exit Door 6-Digit LED Security Display
  */
 
-export function createWhiteboardTexture(solved: boolean): THREE.CanvasTexture {
+export function createWhiteboardTexture(solved: boolean, customHeading?: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 512;
@@ -23,14 +23,35 @@ export function createWhiteboardTexture(solved: boolean): THREE.CanvasTexture {
     ctx.fillStyle = solved ? "#059669" : "#0f766e";
     ctx.fillRect(0, 0, 1024, 82);
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 34px Poppins, sans-serif";
+    ctx.font = "bold 32px Poppins, sans-serif";
     ctx.fillText(
       solved
-        ? "WHITEBOARD SOLVED  |  DOOR CODE DIGIT #1: [ 7 ]"
+        ? "STATION 1 SOLVED  |  SECURITY CODE DIGIT UNLOCKED"
+        : customHeading
+        ? customHeading.slice(0, 44)
         : "STATION 1: PHYSICAL QUANTITIES & SI UNITS",
       36,
       54
     );
+
+    if (customHeading) {
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 30px Poppins, sans-serif";
+      ctx.fillText("CUSTOM AI ESCAPE CHALLENGE", 52, 165);
+      ctx.fillStyle = "#334155";
+      ctx.font = "24px Poppins, sans-serif";
+      ctx.fillText(customHeading.slice(0, 56), 52, 225);
+      ctx.fillStyle = solved ? "#059669" : "#0284c7";
+      ctx.font = "bold 26px Poppins, sans-serif";
+      ctx.fillText(
+        solved ? "Status: Verified & Unlocked" : "Approach and press [E] to solve Station 1",
+        52,
+        305
+      );
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
 
     // Grid lines
     ctx.strokeStyle = "#cbd5e1";
@@ -212,10 +233,12 @@ export function createDoorCodeBannerTexture(
 
     ctx.fillStyle = "#94a3b8";
     ctx.font = "bold 28px monospace";
-    ctx.fillText("SECURITY VAULT EXIT CODE  |  6 LAB STATIONS", 136, 58);
+    ctx.fillText(`SECURITY VAULT EXIT CODE  |  ${digits.length} STATIONS`, 156, 58);
 
+    const stepW = digits.length <= 4 ? 190 : 144;
+    const startX = Math.max(60, Math.round((1024 - digits.length * stepW) / 2) + 18);
     digits.forEach((d, idx) => {
-      const bx = 92 + idx * 144;
+      const bx = startX + idx * stepW;
       const by = 92;
       ctx.fillStyle = d ? "#064e3b" : "#1e293b";
       ctx.fillRect(bx, by, 114, 122);

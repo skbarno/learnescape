@@ -25,8 +25,8 @@ const PHYSICS_INDEX_URL = "https://learnescape.web.app/data/nctb-physics-index.j
 const RATE_LIMIT_IP_PER_MIN = 25;
 const RATE_LIMIT_USER_PER_MIN = 15;
 const DAILY_REQUEST_CAP = 1200;
-const MAX_BODY_BYTES = 1_800_000;
-const REQUEST_TIMEOUT_MS = 11_000;
+const MAX_BODY_BYTES = 10_500_000;
+const REQUEST_TIMEOUT_MS = 14_000;
 const FRIENDLY_BUSY_BN =
   "এই মুহূর্তে এআই সার্ভারটি ব্যস্ত আছে; অনুগ্রহ করে কয়েক সেকেন্ড পর আবার চেষ্টা করো বা নিচের পাঠ্যবইয়ের উদ্ধৃতি দেখো।";
 
@@ -45,7 +45,10 @@ let dailyCounter = { day: new Date().toISOString().slice(0, 10), count: 0 };
 function getCorsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
   const allowed =
-    ALLOWED_ORIGINS.includes(origin) || origin.startsWith("http://localhost:")
+    ALLOWED_ORIGINS.includes(origin) ||
+    origin.startsWith("http://localhost:") ||
+    origin.startsWith("http://127.0.0.1:") ||
+    /^https:\/\/learnescape--[a-z0-9-]+\.web\.app$/i.test(origin)
       ? origin
       : "https://learnescape.web.app";
 
@@ -53,7 +56,9 @@ function getCorsHeaders(request) {
     "Access-Control-Allow-Origin": allowed,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Learnescape-User, X-Learnescape-Demo",
+    "Access-Control-Expose-Headers": "X-TTS-Engine, X-TTS-Errors",
     "Access-Control-Max-Age": "86400",
+    "Cross-Origin-Resource-Policy": "cross-origin",
     Vary: "Origin",
   };
 }
@@ -115,14 +120,37 @@ function stripPiiAndValidate(input, maxLen = 2400) {
   return { clean: text, piiCount, injectionBlocked };
 }
 
-function parseBase64Image(input) {
+function parseBase64Media(input, fallbackMime = "image/jpeg") {
   if (!input || typeof input !== "string") return null;
   if (input.startsWith("data:")) {
-    const match = input.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$/);
+    const match = input.match(/^data:((?:image\/(?:png|jpeg|webp))|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/);
     if (!match) return null;
     return { mimeType: match[1], data: match[2].replace(/\s+/g, "") };
   }
-  return { mimeType: "image/jpeg", data: input.replace(/\s+/g, "") };
+  return { mimeType: fallbackMime, data: input.replace(/\s+/g, "") };
+}
+
+function parseBase64Image(input) {
+  const m = parseBase64Media(input, "image/jpeg");
+  return m && m.mimeType.startsWith("image/") ? m : null;
+}
+
+function parseJsonBlock(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/```json\s*/gi, "")
+    .replace(/```\s*/g, "")
+    .replace(/\u2014/g, " - ")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("Invalid JSON from model");
+  }
 }
 
 function recordAudit(entry) {
@@ -131,6 +159,67 @@ function recordAudit(entry) {
     ...entry,
   });
   if (AUDIT_LOGS.length > 50) AUDIT_LOGS.length = 50;
+}
+
+const FALLBACK_TTS_MODELS = [
+  "gemini-2.5-flash-preview-tts",
+  "gemini-2.5-pro-preview-tts",
+];
+let cachedTtsModels = null;
+let cachedTtsModelsAt = 0;
+
+async function discoverTtsModels(apiKey) {
+  const now = Date.now();
+  if (cachedTtsModels && now - cachedTtsModelsAt < 1_800_000) {
+    return cachedTtsModels.filter((m) => !DEAD_MODELS.has(m));
+  }
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    if (!res.ok) return FALLBACK_TTS_MODELS.filter((m) => !DEAD_MODELS.has(m));
+    const data = await res.json();
+    const names = (data.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map((m) => String(m.name || "").replace(/^models\//, ""))
+      .filter((n) => n.includes("tts") && !DEAD_MODELS.has(n));
+
+    // Prefer fast Flash TTS models first, then Pro TTS
+    const ordered = [
+      ...names.filter((n) => n.includes("flash")),
+      ...names.filter((n) => !n.includes("flash")),
+    ];
+    cachedTtsModels = ordered.length ? ordered : FALLBACK_TTS_MODELS;
+    cachedTtsModelsAt = now;
+    return cachedTtsModels.filter((m) => !DEAD_MODELS.has(m));
+  } catch {
+    return FALLBACK_TTS_MODELS.filter((m) => !DEAD_MODELS.has(m));
+  }
+}
+
+function pcm16Base64ToWav(base64Pcm, sampleRate = 24000) {
+  const binStr = atob(base64Pcm);
+  const pcmLen = binStr.length;
+  const wav = new ArrayBuffer(44 + pcmLen);
+  const v = new DataView(wav);
+  const writeStr = (off, str) => {
+    for (let i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  v.setUint32(4, 36 + pcmLen, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  writeStr(36, "data");
+  v.setUint32(40, pcmLen, true);
+  const outU8 = new Uint8Array(wav, 44);
+  for (let i = 0; i < pcmLen; i++) outU8[i] = binStr.charCodeAt(i);
+  return wav;
 }
 
 async function discoverStableModels(apiKey) {
@@ -170,21 +259,31 @@ async function discoverStableModels(apiKey) {
   }
 }
 
-async function callGeminiStable(apiKey, parts, { temperature = 0.2, maxOutputTokens = 700 } = {}) {
+async function callGeminiStable(
+  apiKey,
+  parts,
+  { temperature = 0.2, maxOutputTokens = 700, timeoutMs = REQUEST_TIMEOUT_MS, jsonMode = false, preferFullFlash = false } = {}
+) {
   const candidates = await discoverStableModels(apiKey);
-  const modelsToTry = (candidates.length ? candidates : FALLBACK_STABLE_MODELS).slice(0, 2); // primary + 1 retry
+  const baseList = candidates.length ? candidates : FALLBACK_STABLE_MODELS;
+  const ordered = preferFullFlash
+    ? [...baseList.filter((m) => m.includes("flash-latest") && !m.includes("lite")), ...baseList.filter((m) => !m.includes("flash-latest") || m.includes("lite"))]
+    : baseList;
+  const modelsToTry = Array.from(new Set(ordered)).slice(0, 2); // primary + 1 retry
   const attempts = [];
 
   for (const model of modelsToTry) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const genCfg = { temperature, maxOutputTokens };
+    if (jsonMode) genCfg.responseMimeType = "application/json";
     try {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           contents: [{ role: "user", parts }],
-          generationConfig: { temperature, maxOutputTokens },
+          generationConfig: genCfg,
         }),
       });
 
@@ -282,11 +381,13 @@ export default {
 
     if (request.method === "GET" && (path === "/" || path === "/health")) {
       const models = apiKey ? await discoverStableModels(apiKey) : FALLBACK_STABLE_MODELS;
+      const ttsModels = apiKey ? await discoverTtsModels(apiKey) : FALLBACK_TTS_MODELS;
       return jsonResponse(request, {
         status: "ok",
         proxy: "cloudflare-worker",
         model: models[0] || FALLBACK_STABLE_MODELS[0],
         stableModels: models,
+        ttsModels,
         llmConfigured: Boolean(apiKey),
         rateLimitIpPerMin: RATE_LIMIT_IP_PER_MIN,
         rateLimitUserPerMin: RATE_LIMIT_USER_PER_MIN,
@@ -299,7 +400,8 @@ export default {
     if (request.method === "GET" && path === "/models") {
       if (!apiKey) return jsonResponse(request, { error: "GEMINI_API_KEY secret missing" }, 500);
       const models = await discoverStableModels(apiKey);
-      return jsonResponse(request, { count: models.length, stableModels: models });
+      const ttsModels = await discoverTtsModels(apiKey);
+      return jsonResponse(request, { count: models.length, stableModels: models, ttsModels });
     }
 
     if (request.method === "GET" && path === "/audit-logs") {
@@ -308,6 +410,145 @@ export default {
         rateLimits: { ipPerMin: RATE_LIMIT_IP_PER_MIN, userPerMin: RATE_LIMIT_USER_PER_MIN, dailyCap: DAILY_REQUEST_CAP },
         recentEvents: AUDIT_LOGS,
       });
+    }
+
+    if (request.method === "GET" && path === "/tts") {
+      const { clean, injectionBlocked } = stripPiiAndValidate(url.searchParams.get("text") || "", 520);
+      const lang = url.searchParams.get("lang") === "en" ? "en" : "bn";
+      if (!clean || injectionBlocked) {
+        return jsonResponse(request, { error: "Invalid text for TTS" }, 400);
+      }
+
+      const cacheKey = `tts:v2:${lang}:${clean}`;
+      if (CACHE.has(cacheKey)) {
+        const cached = CACHE.get(cacheKey);
+        return new Response(cached.bytes, {
+          status: 200,
+          headers: {
+            "Content-Type": cached.contentType,
+            "Cache-Control": "public, max-age=86400",
+            "X-TTS-Engine": cached.engine || "cache",
+            ...getCorsHeaders(request),
+          },
+        });
+      }
+
+      const edgeCache = typeof caches !== "undefined" ? caches.default : null;
+      const edgeCacheReq = new Request(`https://learnescape-tts-cache.internal/${encodeURIComponent(cacheKey)}`);
+      if (edgeCache) {
+        try {
+          const hit = await edgeCache.match(edgeCacheReq);
+          if (hit) {
+            const buf = await hit.arrayBuffer();
+            const ct = hit.headers.get("Content-Type") || "audio/wav";
+            const eng = hit.headers.get("X-TTS-Engine") || "edge-cache";
+            return new Response(buf, {
+              status: 200,
+              headers: {
+                "Content-Type": ct,
+                "Cache-Control": "public, max-age=86400",
+                "X-TTS-Engine": eng,
+                ...getCorsHeaders(request),
+              },
+            });
+          }
+        } catch {}
+      }
+
+      // PRIMARY: Natural Expressive AI Voice via Gemini Native Audio TTS (try ALL discovered TTS models)
+      const ttsErrors = [];
+      if (apiKey) {
+        const ttsModels = await discoverTtsModels(apiKey);
+        for (const model of ttsModels.slice(0, 6)) {
+          try {
+            const gUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const gRes = await fetch(gUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: AbortSignal.timeout(12_000),
+              body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text: clean }] }],
+                generationConfig: {
+                  responseModalities: ["AUDIO"],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: "Aoede" },
+                    },
+                  },
+                },
+              }),
+            });
+
+            if (!gRes.ok) {
+              if (gRes.status === 404) DEAD_MODELS.add(model);
+              ttsErrors.push(`${model}:${gRes.status}`);
+              continue;
+            }
+
+            const gData = await gRes.json();
+            const audioPart = (gData?.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
+            if (audioPart?.inlineData?.data) {
+              const rateMatch = String(audioPart.inlineData.mimeType || "").match(/rate=(\d+)/i);
+              const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+              const wav = pcm16Base64ToWav(audioPart.inlineData.data, sampleRate);
+              if (CACHE.size > 120) CACHE.clear();
+              CACHE.set(cacheKey, { bytes: wav, contentType: "audio/wav", engine: model });
+              if (edgeCache) {
+                try {
+                  await edgeCache.put(
+                    edgeCacheReq,
+                    new Response(wav.slice(0), {
+                      headers: {
+                        "Content-Type": "audio/wav",
+                        "Cache-Control": "public, max-age=86400",
+                        "X-TTS-Engine": model,
+                      },
+                    })
+                  );
+                } catch {}
+              }
+              return new Response(wav, {
+                status: 200,
+                headers: {
+                  "Content-Type": "audio/wav",
+                  "Cache-Control": "public, max-age=86400",
+                  "X-TTS-Engine": model,
+                  ...getCorsHeaders(request),
+                },
+              });
+            }
+            ttsErrors.push(`${model}:empty`);
+          } catch {
+            ttsErrors.push(`${model}:err`);
+          }
+        }
+      }
+
+      // Emergency fallback only if Gemini TTS is temporarily rate-limited/unavailable
+      try {
+        const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${lang === "bn" ? "bn" : "en"}&q=${encodeURIComponent(clean.slice(0, 190))}`;
+        const ttsRes = await fetch(ttsUrl, {
+          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (ttsRes.ok) {
+          const buf = await ttsRes.arrayBuffer();
+          if (buf.byteLength > 256) {
+            return new Response(buf, {
+              status: 200,
+              headers: {
+                "Content-Type": "audio/mpeg",
+                "Cache-Control": "no-store",
+                "X-TTS-Engine": "gtx-fallback",
+                "X-TTS-Errors": ttsErrors.join(","),
+                ...getCorsHeaders(request),
+              },
+            });
+          }
+        }
+      } catch {}
+
+      return jsonResponse(request, { error: "TTS audio unavailable" }, 502);
     }
 
     if (request.method !== "POST") {
@@ -507,6 +748,184 @@ export default {
         } catch {
           return jsonResponse(request, { mode: "server", correct: out.text.toLowerCase().includes("true"), feedback: out.text });
         }
+      }
+
+      // 6. /analyze-upload : Real PDF / book-page concept extraction & factual notes
+      if (path === "/analyze-upload") {
+        const { clean: fileName, piiCount } = stripPiiAndValidate(String(body.fileName || "document.pdf"), 140);
+        const { clean: userNote } = stripPiiAndValidate(String(body.userNote || ""), 400);
+        const { clean: rawText } = stripPiiAndValidate(String(body.rawText || ""), 8000);
+        const media = parseBase64Media(body.fileBase64, body.mimeType || "application/pdf");
+
+        const instruction = `You are Learnescape's Document Analyzer. Read the ENTIRE uploaded document or study note carefully.
+CRITICAL RULE: Base everything ONLY on what is actually inside this uploaded file (${fileName}) and note ("${userNote}"). NEVER default to Physics or circuits unless the file itself is about them.
+Extract the real document title, real subject/category, 3 to 5 specific core topics/concepts found inside it, pick the matching 3D world theme ("science_complex" for physics/chem/tech/engineering, "eco_city" for bio/nature/health/society, "ancient_library" for docs/ids/history/math/language/exams), and write 250 to 450 words of concrete factual extractedNotes (names, rules, definitions, key numbers, dates, concepts from this exact document) so quiz questions can be built directly from it.
+Return STRICT JSON only (no em-dashes):
+{"titleBn":"...","titleEn":"...","subjectBn":"...","subjectEn":"...","detectedConcepts":["concept 1","concept 2","concept 3"],"extractedNotes":"...","worldTheme":"science_complex"}`;
+
+        const parts = media
+          ? [{ inline_data: { mime_type: media.mimeType, data: media.data } }, { text: instruction }]
+          : [{ text: `${instruction}\n\nDocument text:\n${rawText}` }];
+
+        const out = await callGeminiStable(apiKey, parts, {
+          temperature: 0.2,
+          maxOutputTokens: 1600,
+          timeoutMs: 24_000,
+          jsonMode: true,
+          preferFullFlash: true,
+        });
+        const parsed = parseJsonBlock(out.text);
+        recordAudit({ route: "/analyze-upload", modelUsed: out.modelUsed, status: 200, latencyMs: Date.now() - t0, cacheHit: false, piiStrippedCount: piiCount });
+        return jsonResponse(request, { mode: "server", model: out.modelUsed, analysis: parsed });
+      }
+
+      // 7. /generate-game : Dynamic 5-station custom 3D escape game from any uploaded PDF or chatbot prompt
+      if (path === "/generate-game") {
+        const { clean: topic, piiCount } = stripPiiAndValidate(String(body.topic || body.prompt || ""), 600);
+        const { clean: sourceFileName } = stripPiiAndValidate(String(body.sourceFileName || ""), 160);
+        const { clean: extractedNotes } = stripPiiAndValidate(String(body.extractedNotes || ""), 7500);
+        const media = parseBase64Media(body.fileBase64, body.mimeType || "application/pdf");
+
+        const instruction = `You are Learnescape's AI Escape Game Designer. Design a BRAND-NEW, 100% original 5-station 3D escape game grounded STRICTLY in the student's topic/document below.
+CRITICAL RULE:
+- NEVER output generic Physics resistor or vernier caliper questions unless the document/topic is specifically about those!
+- Every single question across ALL 5 stations MUST test facts, concepts, formulas, applications, or details directly from THIS document/topic.
+- Write clear, natural Unicode Bangla (simple friendly "তুমি" tone for students) AND accurate English for every field. Format any math inside $...$ LaTeX. NEVER use em-dashes.
+- Select worldTheme ("science_complex" | "ancient_library" | "eco_city") matching the subject.
+
+Student Request / Topic: ${topic}
+Source File Name: ${sourceFileName || "Prompt Builder"}
+Extracted Study Material:
+${extractedNotes || "(Read from attached PDF/image directly.)"}
+
+Return STRICT JSON matching this exact structure:
+{
+  "titleBn": "আকর্ষণীয় গেম শিরোনাম (বাংলায়)",
+  "titleEn": "Engaging Game Title (English)",
+  "subjectBn": "বিষয় বা ক্যাটাগরি",
+  "subjectEn": "Subject or Category",
+  "worldTheme": "science_complex",
+  "storyIntroBn": "সাথীর ২ বাক্যের বন্ধুত্বপূর্ণ বাংলা মিশন গল্প (কেন এই টপিকটি জয় করে বের হতে হবে)",
+  "storyIntroEn": "Friendly 2-sentence Sathi mission intro in English",
+  "citationsBn": ["উৎস ও অংশের উল্লেখ"],
+  "citationsEn": ["Source citation"],
+  "stations": [
+    {
+      "stationNumber": 1,
+      "kind": "mcq",
+      "titleBn": "স্টেশন ১: ...",
+      "titleEn": "Station 1: ...",
+      "objectiveBn": "১ লাইনের লক্ষ্য",
+      "objectiveEn": "1-line objective",
+      "hintBn": "সহজ হিন্ট",
+      "hintEn": "Helpful hint",
+      "sourceCitationBn": "উৎস: ...",
+      "sourceCitationEn": "Source: ...",
+      "questionBn": "মৌলিক ধারণা ভিত্তিক বহুনির্বাচনি প্রশ্ন",
+      "questionEn": "Conceptual MCQ question",
+      "options": [
+        {"textBn": "সঠিক উত্তর বা যেকোনো অবস্থান", "textEn": "...", "isCorrect": false},
+        {"textBn": "...", "textEn": "...", "isCorrect": true},
+        {"textBn": "...", "textEn": "...", "isCorrect": false},
+        {"textBn": "...", "textEn": "...", "isCorrect": false}
+      ],
+      "explanationBn": "সঠিক কেন তার ব্যাখ্যা",
+      "explanationEn": "Explanation why"
+    },
+    {
+      "stationNumber": 2,
+      "kind": "short_lock",
+      "titleBn": "স্টেশন ২: ...",
+      "titleEn": "Station 2: ...",
+      "objectiveBn": "...",
+      "objectiveEn": "...",
+      "hintBn": "...",
+      "hintEn": "...",
+      "sourceCitationBn": "...",
+      "sourceCitationEn": "...",
+      "promptBn": "সংক্ষিপ্ত লিখিত উত্তর বা সংখ্যায় উত্তর দেওয়ার প্রশ্ন (উত্তরটি ১-৩ শব্দ বা একটি সংখ্যা হতে হবে)",
+      "promptEn": "Short fill-in or numeric lock prompt (1-3 words or single number)",
+      "acceptedAnswers": ["exact answer 1", "alt answer"],
+      "explanationBn": "...",
+      "explanationEn": "..."
+    },
+    {
+      "stationNumber": 3,
+      "kind": "mcq",
+      "titleBn": "স্টেশন ৩: ...",
+      "titleEn": "Station 3: ...",
+      "objectiveBn": "...",
+      "objectiveEn": "...",
+      "hintBn": "...",
+      "hintEn": "...",
+      "sourceCitationBn": "...",
+      "sourceCitationEn": "...",
+      "questionBn": "প্রয়োগ বা বিশ্লেষণমূলক দ্বিতীয় বহুনির্বাচনি প্রশ্ন",
+      "questionEn": "Application MCQ question",
+      "options": [
+        {"textBn": "...", "textEn": "...", "isCorrect": true},
+        {"textBn": "...", "textEn": "...", "isCorrect": false},
+        {"textBn": "...", "textEn": "...", "isCorrect": false},
+        {"textBn": "...", "textEn": "...", "isCorrect": false}
+      ],
+      "explanationBn": "...",
+      "explanationEn": "..."
+    },
+    {
+      "stationNumber": 4,
+      "kind": "scenario",
+      "titleBn": "স্টেশন ৪: ...",
+      "titleEn": "Station 4: ...",
+      "objectiveBn": "...",
+      "objectiveEn": "...",
+      "hintBn": "...",
+      "hintEn": "...",
+      "sourceCitationBn": "...",
+      "sourceCitationEn": "...",
+      "questionBn": "বাস্তব ঘটনা বা উদ্দীপক ভিত্তিক সিদ্ধান্তমূলক প্রশ্ন",
+      "questionEn": "Practical scenario decision question",
+      "options": [
+        {"textBn": "...", "textEn": "...", "isCorrect": false},
+        {"textBn": "...", "textEn": "...", "isCorrect": false},
+        {"textBn": "...", "textEn": "...", "isCorrect": true}
+      ],
+      "explanationBn": "...",
+      "explanationEn": "..."
+    },
+    {
+      "stationNumber": 5,
+      "kind": "boss_open",
+      "titleBn": "স্টেশন ৫: চূড়ান্ত মূল্যায়ন ও বহির্গমন",
+      "titleEn": "Station 5: Final Mastery & Exit",
+      "objectiveBn": "সংগৃহীত ৪ সংখ্যার কোড ও মূল প্রশ্নের উত্তর দিয়ে গেম জয় করো",
+      "objectiveEn": "Enter the 4-digit code & solve the final synthesis question",
+      "hintBn": "...",
+      "hintEn": "...",
+      "sourceCitationBn": "...",
+      "sourceCitationEn": "...",
+      "problemBn": "এই বিষয়ের মূল ভাব বা সমস্যা বিশ্লেষণ করে ২-৩ লাইনে উত্তর লেখো (বা খাতার ছবি আপলোড করো)",
+      "problemEn": "Write a 2-3 line synthesis answer from this material (or upload notebook photo)",
+      "sampleAnswerBn": "আদর্শ উত্তর",
+      "sampleAnswerEn": "Model answer",
+      "requiredKeywords": ["keyword1", "keyword2"]
+    }
+  ]
+}`;
+
+        const parts = media
+          ? [{ inline_data: { mime_type: media.mimeType, data: media.data } }, { text: instruction }]
+          : [{ text: instruction }];
+
+        const out = await callGeminiStable(apiKey, parts, {
+          temperature: 0.35,
+          maxOutputTokens: 3200,
+          timeoutMs: 26_000,
+          jsonMode: true,
+          preferFullFlash: true,
+        });
+        const generated = parseJsonBlock(out.text);
+        recordAudit({ route: "/generate-game", modelUsed: out.modelUsed, status: 200, latencyMs: Date.now() - t0, cacheHit: false, piiStrippedCount: piiCount });
+        return jsonResponse(request, { mode: "server", model: out.modelUsed, game: generated });
       }
 
       return jsonResponse(request, { error: "Unknown route: " + path }, 404);

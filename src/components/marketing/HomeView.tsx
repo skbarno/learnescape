@@ -7,7 +7,6 @@ import { motion, useInView, useReducedMotion } from "framer-motion";
 import { useLanguage } from "@/lib/language-context";
 import { useAuth } from "@/lib/auth-context";
 import { CHARACTERS_3D } from "@/lib/characters";
-import { NCTB_PHYSICS_2026_BOOK } from "@/lib/nctb-physics-2026";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { ScrollStorySection } from "@/components/marketing/ScrollStorySection";
 import { TryItNowSection } from "@/components/marketing/TryItNowSection";
@@ -107,60 +106,77 @@ export function HomeView() {
 
   const realStats = [
     {
-      num: 366,
-      titleBn: "পৃষ্ঠা ইনজেস্টেড (NCTB ২০২৬)",
-      titleEn: "Pages Ingested (NCTB 2026 Physics)",
+      num: 12,
+      suffix: "",
+      titleBn: "১ম - ১২শ শ্রেণির বিষয় কাঠামো",
+      titleEn: "Grades 1-12 Curriculum Structure",
     },
     {
-      num: 13,
-      titleBn: "টি অধ্যায় ম্যাপ করা",
-      titleEn: "Physics Chapters Mapped",
+      num: 6,
+      suffix: "",
+      titleBn: "ধরনের প্রশ্ন, যন্ত্র ও খাতা মূল্যায়ন",
+      titleEn: "Task & Handwriting Modes",
     },
     {
-      num: 1366,
-      titleBn: "টি সূচিবদ্ধ পাঠ্যবই প্যাসেজ",
-      titleEn: "Indexed Textbook Passages",
+      num: 3,
+      suffix: "",
+      titleBn: "উপায়ে নিজস্ব বই বা PDF থেকে গেম",
+      titleEn: "Ways to Create Any 3D Game",
     },
     {
       num: 7,
-      titleBn: "টি ইন্টারঅ্যাক্টিভ ল্যাব স্টেশন",
-      titleEn: "Interactive Lab Stations",
+      suffix: "",
+      titleBn: "টি হাতে-কলমে স্টেশন প্রতি ল্যাবে",
+      titleEn: "Hands-on Stations per Lab",
     },
   ];
 
   const classCards = [
     {
-      titleBn: "১ম - ৮ম শ্রেণি",
-      titleEn: "Class 1 - 8",
-      statusBn: "বই যুক্ত হলে আসছে",
-      statusEn: "Coming with books",
+      titleBn: "১ম - ৫ম শ্রেণি (প্রাথমিক)",
+      titleEn: "Class 1 - 5 (Primary)",
+      statusBn: "বাংলা, ইংরেজি, গণিত ও বিজ্ঞান · পাঠ্যক্রম ও আপলোড",
+      statusEn: "Primary Subjects & Custom Uploads",
       ready: false,
       href: "/signup",
     },
     {
-      titleBn: "৯ম - ১০ম শ্রেণি (পদার্থবিজ্ঞান)",
-      titleEn: "Class 9 - 10 (Physics)",
-      statusBn: "১৩ অধ্যায় + ৩ডি প্রস্তুত",
-      statusEn: "13 Chapters + 3D Ready",
+      titleBn: "৬ষ্ঠ - ৮ম শ্রেণি (মাধ্যমিক)",
+      titleEn: "Class 6 - 8 (Junior High)",
+      statusBn: "সকল বিষয় · অধ্যায়ভিত্তিক ৩ডি মিশন",
+      statusEn: "All Junior Subjects & 3D Missions",
+      ready: false,
+      href: "/signup",
+    },
+    {
+      titleBn: "৯ম - ১০ম শ্রেণি (এসএসসি)",
+      titleEn: "Class 9 - 10 (SSC)",
+      statusBn: "সকল বিষয় · লাইভ ৩ডি ল্যাব নমুনা সক্রিয়",
+      statusEn: "SSC Subjects · Live 3D Sample Ready",
       ready: true,
       href: "/app/escape/phy-c9-ch01",
     },
     {
-      titleBn: "১১শ - ১২শ শ্রেণি",
-      titleEn: "Class 11 - 12",
-      statusBn: "বই যুক্ত হলে আসছে",
-      statusEn: "Coming with books",
-      ready: false,
-      href: "/signup",
-    },
-    {
-      titleBn: "অন্যান্য (নিজস্ব PDF)",
-      titleEn: "Others (Custom Upload)",
-      statusBn: "ছবি বা PDF আপলোড করে খেলো",
-      statusEn: "Upload PDF/Photo to Play",
+      titleBn: "১১শ - ১২শ ও যেকোনো বিষয় (অন্যান্য)",
+      titleEn: "Class 11-12 & Any World Topic",
+      statusBn: "এইচএসসি, ভর্তি প্রস্তুতি ও যেকোনো বই বা PDF",
+      statusEn: "HSC, Admission, Exams & Any Uploaded Book",
       ready: true,
       href: "/signup",
     },
+  ];
+
+  const marqueeTopics = [
+    { num: 1, titleBn: "বাংলা ও সাহিত্য", titleEn: "Bangla & Literature", tagBn: "১ম - ১২শ শ্রেণি", tagEn: "Class 1-12", href: "/signup" },
+    { num: 2, titleBn: "গণিত ও জ্যামিতি", titleEn: "Mathematics & Geometry", tagBn: "সকল শ্রেণি", tagEn: "All Grades", href: "/signup" },
+    { num: 3, titleBn: "ভৌত রাশি ও পরিমাপ (নমুনা)", titleEn: "Physical Quantities & Units (Sample)", tagBn: "৯ম-১০ম · লাইভ ৩ডি", tagEn: "Live 3D Sample", href: "/app/escape/phy-c9-ch01" },
+    { num: 4, titleBn: "রসায়ন ও বিক্রিয়া", titleEn: "Chemistry & Reactions", tagBn: "মাধ্যমিক ও উচ্চমাধ্যমিক", tagEn: "SSC & HSC", href: "/signup" },
+    { num: 5, titleBn: "জীববিজ্ঞান ও কোষতত্ত্ব", titleEn: "Biology & Cell Structure", tagBn: "বিজ্ঞান বিভাগ", tagEn: "Science Track", href: "/signup" },
+    { num: 6, titleBn: "ইংরেজি গ্রামার ও রিডিং", titleEn: "English Grammar & Reading", tagBn: "সকল শ্রেণি", tagEn: "All Grades", href: "/signup" },
+    { num: 7, titleBn: "তথ্য ও যোগাযোগ প্রযুক্তি", titleEn: "ICT & Computing", tagBn: "৬ষ্ঠ - ১২শ শ্রেণি", tagEn: "Class 6-12", href: "/signup" },
+    { num: 8, titleBn: "বিশ্ববিদ্যালয় ভর্তি ও উচ্চশিক্ষা", titleEn: "University Admission & Higher Study", tagBn: "নিজস্ব বই আপলোড", tagEn: "Custom Upload", href: "/signup" },
+    { num: 9, titleBn: "আন্তর্জাতিক পরীক্ষা (IELTS, SAT ও অন্যান্য)", titleEn: "Global Tests (IELTS, SAT & More)", tagBn: "কাস্টম PDF গেম", tagEn: "Custom PDF Game", href: "/signup" },
+    { num: 10, titleBn: "যেকোনো নিজস্ব বই বা হ্যান্ডনোট", titleEn: "Any Personal Book or Study Notes", tagBn: "অন্যান্য ক্যাটাগরি", tagEn: "Others Category", href: "/app/tutor" },
   ];
 
   const faqItems =
@@ -168,21 +184,21 @@ export function HomeView() {
       ? [
           {
             id: "faq-1",
-            question: "Learnescape-এ পড়াশোনা কীভাবে গেমের মতো হয়?",
+            question: "Learnescape-এ যেকোনো পড়াশোনা কীভাবে গেমের মতো হয়?",
             answer:
-              "প্রতিটি অধ্যায় একটি ৩ডি এস্কেপ লেভেল হিসেবে তৈরি। চরিত্র নিয়ে ঘুরে ঘুরে স্টেশনে প্রশ্ন সমাধান করলে দরজা খুলে যায় এবং ভল্ট জিতলে অধ্যায় সম্পূর্ণ হয়।",
+              "ক্লাস ১ থেকে ১২ এর সব পাঠ্যক্রম কিংবা আপনার নিজের আপলোড করা পৃথিবীর যেকোনো বই ও নোট স্বয়ংক্রিয়ভাবে ৩ডি এস্কেপ লেভেলে রূপ নেয়। কক্ষে ঘুরে প্রশ্ন ও হাতে-কলমে ধাঁধা সমাধান করে কোড জোগাড় করলে মূল দরজা খুলে যায়।",
           },
           {
             id: "faq-2",
-            question: "গণিত ও পদার্থবিজ্ঞানের সমীকরণ কি পরিষ্কারভাবে দেখায়?",
+            question: "গণিতের সমীকরণ ও হাতে লেখা খাতা কি সত্যিই যাচাই হয়?",
             answer:
-              "হ্যাঁ। সব ভগ্নাংশ, বর্গমূল, মাত্রা সমীকরণ ও গতির সূত্র KaTeX দিয়ে নিখুঁতভাবে রেন্ডার হয় এবং খাতায় লেখা অঙ্কের ছবি তুলেও যাচাই করা যায়।",
+              "হ্যাঁ। সব ভগ্নাংশ, বর্গমূল, মাত্রা ও গতির সূত্র পরিষ্কারভাবে দেখায় এবং খাতায় লেখা অঙ্কের ছবি তুলে আপলোড করলে ধাপে ধাপে ভুল ধরিয়ে দিয়ে শুধরে দেয়।",
           },
           {
             id: "faq-3",
-            question: "আমার শ্রেণির বই এখনও না থাকলে কীভাবে খেলব?",
+            question: "ক্লাস ১-১২ ছাড়াও কি অন্য যেকোনো বই, ভর্তি প্রস্তুতি বা আন্তর্জাতিক পরীক্ষার জন্য খেলা যাবে?",
             answer:
-              "'অন্যান্য' অপশনে আপনার নিজের বইয়ের পাতার ছবি বা পিডিএফ আপলোড করলেই তা থেকে খেলার উপযোগী গেম তৈরি হয়ে যাবে।",
+              "অবশ্যই। 'অন্যান্য' অপশনে গিয়ে বিশ্ববিদ্যালয় ভর্তি পরীক্ষা, চাকরি, উচ্চশিক্ষা, IELTS বা SAT-সহ দুনিয়ার যেকোনো বইয়ের পাতার ছবি বা PDF আপলোড করলেই তা থেকে নতুন ৩ডি এস্কেপ গেম তৈরি হয়ে যাবে।",
           },
           {
             id: "faq-4",
@@ -194,21 +210,21 @@ export function HomeView() {
       : [
           {
             id: "faq-1",
-            question: "How does Learnescape turn a chapter into a game?",
+            question: "How does Learnescape turn any chapter into a game?",
             answer:
-              "Each chapter loads as an interactive 3D world where you walk to stations, solve MCQs, creative questions, and notebook checks to unlock the exit vault.",
+              "School chapters from Class 1-12 or any uploaded book, PDF, or study notes transform into a 3D lab where solving interactive tasks and tools unlocks the exit door.",
           },
           {
             id: "faq-2",
             question: "Do equations and handwritten math solutions work reliably?",
             answer:
-              "Yes. Every fraction, power, unit, and kinematic equation renders cleanly with KaTeX math, and notebook photo checks combine deterministic checks with Vision review.",
+              "Yes. Fractions, roots, units, and formulas display cleanly, and uploaded photos of handwritten notebook solutions receive step-by-step corrections.",
           },
           {
             id: "faq-3",
-            question: "What if my class textbooks are not loaded yet?",
+            question: "Can I use Learnescape beyond Class 1-12 for university admission, IELTS, SAT, or any book?",
             answer:
-              "Pick Others on signup or upload a textbook page photo or PDF directly in the app to build a custom escape game.",
+              "Yes. Choose the Others category or upload any book pages, university guides, IELTS/SAT prep, or personal PDF inside the app to generate a playable 3D escape game.",
           },
           {
             id: "faq-4",
@@ -261,7 +277,7 @@ export function HomeView() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary px-3 py-1">
-                  {language === "bn" ? "NCTB ২০২৬ · ১ম-১২শ শ্রেণি" : "NCTB 2026 · Class 1-12"}
+                  {language === "bn" ? "১ম - ১২শ শ্রেণি · যেকোনো বই ও বিষয় · ৩ডি লার্নিং" : "Class 1-12 · Any Book or Exam · 3D Learning"}
                 </Badge>
                 <Badge className="border-amber-400/40 bg-amber-500/15 text-amber-400 gap-1">
                   <Coins className="h-3 w-3" />
@@ -289,8 +305,8 @@ export function HomeView() {
 
               <p className="type-body text-muted-foreground max-w-xl">
                 {language === "bn"
-                  ? "লাইভ ৩ডি গেমটিতে এখনই স্টেশনে ক্লিক করে একটি প্রশ্ন সমাধান করো, অথবা পুরো অধ্যায় খেলতে প্রবেশ করো।"
-                  : "Click any glowing station inside the live 3D plaza to test a Physics task right here, or jump straight into a full chapter."}{" "}
+                  ? "ক্লাস ১ থেকে ১২ এর সব পাঠ্যবই তো আছেই, পাশাপাশি ভর্তি পরীক্ষা, চাকরি বা বিশ্বের যেকোনো বই ও নোট আপলোড করলেই তৈরি হয় খেলার উপযোগী ৩ডি এস্কেপ গেম। নিচের লাইভ নমুনা ল্যাবে স্টেশনে ক্লিক করে এখনই পরখ করো।"
+                  : "Built for Class 1-12 school subjects plus any book, admission guide, or study notes you upload from anywhere - turning topics into interactive 3D escape games. Click any station in the live lab preview to test right here."}{" "}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -361,33 +377,35 @@ export function HomeView() {
       {/* 4. TRY IT NOW (3 REAL INTERACTIVE TABS + VOICE GUIDE) */}
       <TryItNowSection language={language} />
 
-      {/* 5. REAL 13-CHAPTER NCTB MARQUEE */}
+      {/* 5. MULTI-SUBJECT & CUSTOM UPLOAD MARQUEE */}
       <section id="chapters" className="border-y border-border/60 bg-muted/20 py-10 overflow-hidden">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-primary">
-              {language === "bn" ? "NCTB ২০২৬ সংস্করণ (১৩ অধ্যায়)" : "NCTB 2026 Verified Syllabus"}
+              {language === "bn" ? "পাঠ্যক্রম ও নিজস্ব বই আপলোড" : "School Curriculum & Custom Uploads"}
             </div>
             <h2 className="type-h2 text-foreground">
-              {language === "bn" ? "নবম-দশম পদার্থবিজ্ঞানের সব অধ্যায়" : "All 13 SSC Physics Chapters Indexed"}
+              {language === "bn"
+                ? "শ্রেণি ১-১২ থেকে বিশ্বের যেকোনো বিষয়: সবই এখন ৩ডি এস্কেপ গেম"
+                : "Class 1-12 Subjects & Any Uploaded Topic in 3D"}
             </h2>
           </div>
-          <Badge variant="outline" className="font-mono text-[11px]">
-            366 pp · 1,366 chunks
+          <Badge variant="outline" className="text-[11px]">
+            {language === "bn" ? "১ম-১২শ শ্রেণি ও যেকোনো বই" : "All Subjects & Custom Books"}
           </Badge>
         </div>
 
         <div className="l2s-marquee-track gap-3 px-4">
-          {[...NCTB_PHYSICS_2026_BOOK.chapters, ...NCTB_PHYSICS_2026_BOOK.chapters].map((ch, i) => (
+          {[...marqueeTopics, ...marqueeTopics].map((item, i) => (
             <Link
-              key={`${ch.chapterNumber}-${i}`}
-              href={ch.escapeRoomId ? `/app/escape/${ch.escapeRoomId}` : "/app/tutor"}
+              key={`${item.num}-${i}`}
+              href={item.href}
               className="shrink-0 rounded-full border border-border/80 bg-card/80 px-4 py-2 text-xs font-medium text-foreground hover:border-primary/60 hover:bg-primary/10 transition-colors flex items-center gap-2"
             >
-              <span className="font-mono text-amber-400">#{ch.chapterNumber}</span>
-              <span>{language === "bn" ? ch.titleBn : ch.titleEn}</span>
-              <span className="text-[10px] text-muted-foreground font-mono">
-                p.{ch.bookPageStart}
+              <span className="font-mono text-amber-400">#{item.num}</span>
+              <span>{language === "bn" ? item.titleBn : item.titleEn}</span>
+              <span className="text-[10px] text-muted-foreground">
+                {language === "bn" ? item.tagBn : item.tagEn}
               </span>
             </Link>
           ))}
@@ -422,13 +440,13 @@ export function HomeView() {
                     <Link href={c.href}>
                       {c.href.includes("phy") ? <Gamepad2 className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
                       <span>
-                        {c.ready
+                        {c.href.includes("phy")
                           ? language === "bn"
-                            ? "এখনই শুরু করো"
-                            : "Enter Now"
+                            ? "লাইভ ডেমো খেলো"
+                            : "Play Live Demo"
                           : language === "bn"
-                          ? "সাইন আপ ও আপলোড"
-                          : "Upload Own PDF"}
+                          ? "শ্রেণি ও টপিক বাছাই করো"
+                          : "Start With Your Book"}
                       </span>
                     </Link>
                   </Button>
@@ -463,14 +481,14 @@ export function HomeView() {
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span className="flex items-center gap-1.5">
                     <Users className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>{language === "bn" ? "অধ্যায় ১ রেস (নমুনা)" : "Ch. 1 Race Preview (Sample)"}</span>
+                    <span>{language === "bn" ? "সহপাঠী লাইভ রেস (নমুনা)" : "Live Classmate Race (Sample)"}</span>
                   </span>
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
                 </div>
 
                 <div className="space-y-1">
                   <div className="flex justify-between font-mono text-[11px]">
-                    <span className="text-emerald-300">@tanvir_09</span>
+                    <span className="text-emerald-300">@tanvir_09 ({language === "bn" ? "নমুনা" : "Sample"})</span>
                     <span>{racePctA}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-white/10 overflow-hidden">
@@ -480,7 +498,7 @@ export function HomeView() {
 
                 <div className="space-y-1">
                   <div className="flex justify-between font-mono text-[11px]">
-                    <span className="text-amber-300">@sathi_ai (AI Classmate)</span>
+                    <span className="text-amber-300">@sathi_ai ({language === "bn" ? "এআই সহপাঠী · নমুনা" : "AI Classmate · Sample"})</span>
                     <span>{racePctB}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-white/10 overflow-hidden">
@@ -490,7 +508,7 @@ export function HomeView() {
 
                 <div className="flex flex-wrap gap-1.5 pt-1 text-[10px]">
                   <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5">দারুণ সমাধান!</span>
-                  <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5">ভল্টে চলো!</span>
+                  <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5">মূল দরজায় চলো!</span>
                 </div>
               </CardContent>
             </Card>
@@ -573,13 +591,13 @@ export function HomeView() {
         <div className="relative overflow-hidden rounded-3xl border border-primary/40 bg-gradient-to-br from-emerald-950/70 via-card to-amber-950/30 p-8 sm:p-12 text-center space-y-5 shadow-elevated">
           <h2 className="type-h1 text-foreground max-w-2xl mx-auto">
             {language === "bn"
-              ? "মুখস্থ নয়, আজ থেকেই ৩ডি এস্কেপ খেলে পদার্থবিজ্ঞান শেখা শুরু করো"
-              : "Stop cramming. Escape your first Physics chapter in 3D today."}
+              ? "মুখস্থ নয়, আজ থেকেই ৩ডি এস্কেপ খেলে যেকোনো অধ্যায় শেখা শুরু করো"
+              : "Stop cramming. Escape your first chapter in 3D today."}
           </h2>
           <p className="text-sm text-muted-foreground max-w-xl mx-auto">
             {language === "bn"
-              ? "লগইন ছাড়াই অধ্যায় ১ বিনামূল্যে খেলে দেখো, কিংবা ফ্রি অ্যাকাউন্ট খুলে তোমার শ্রেণির অগ্রগতি সেভ করো।"
-              : "Try Physics Chapter 1 as a guest with zero signup, or create a free account to track syllabus mastery."}
+              ? "লগইন ছাড়াই লাইভ ৩ডি নমুনা ল্যাবটি খেলে দেখো, কিংবা ফ্রি অ্যাকাউন্ট খুলে ক্লাস ১-১২ সহ বিশ্বের যেকোনো বই বা PDF আপলোড করে খেলা শুরু করো।"
+              : "Try the live 3D sample lab with zero signup, or create a free account to play Class 1-12 chapters and convert any book, PDF, or study notes into a game."}
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Button
@@ -589,7 +607,7 @@ export function HomeView() {
             >
               <Link href="/app/escape/phy-c9-ch01">
                 <Gamepad2 className="h-4 w-4" />
-                <span>{language === "bn" ? "এখনই গেম শুরু করো" : "Play Chapter 1 Free"}</span>
+                <span>{language === "bn" ? "লাইভ ডেমো গেম খেলো" : "Play Live Demo Free"}</span>
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline">

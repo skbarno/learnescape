@@ -63,8 +63,8 @@ export const MathKeyboardInput: React.FC<{
           placeholder={
             placeholder ||
             (language === "bn"
-              ? "উত্তর বা সমীকরণ লিখুন (যেমন: \\frac{1}{2}mv^2)"
-              : "Type answer or LaTeX (e.g. a^2 + b^2 = c^2)")
+              ? "উত্তর বা সমীকরণ লিখুন (যেমন: 4.07 অথবা v = u + at)"
+              : "Type numeric answer or use symbol keypad below")
           }
           aria-label={ariaLabel || "Math answer input"}
           className="font-mono text-sm"

@@ -35,8 +35,8 @@ export const ScrollStorySection: React.FC<ScrollStorySectionProps> = ({ language
       icon: BookOpen,
       labelBn: "১. পাঠ্যবইয়ের পাতা",
       labelEn: "1. Textbook Excerpt",
-      titleBn: "ভার্নিয়ার ধ্রুবক (NCTB ২০২৬ · পৃ. ২১)",
-      titleEn: "Vernier Constant (NCTB 2026 · p. 21)",
+      titleBn: "উদাহরণ: পাঠ্যবইয়ের সূত্র (পৃ. ২১)",
+      titleEn: "Example: Textbook Formula (p. 21)",
       bodyBn:
         "\"মূল স্কেলের ক্ষুদ্রতম ১ ভাগের ($s = 1\\text{ mm}$) দূরত্বকে ভার্নিয়ার স্কেলের ভাগ সংখ্যা ($n = 10$) দিয়ে ভাগ করলে ভার্নিয়ার ধ্রুবক $VC = \\frac{s}{n} = 0.1\\text{ mm}$ পাওয়া যায়।\"",
       bodyEn:
@@ -62,7 +62,7 @@ export const ScrollStorySection: React.FC<ScrollStorySectionProps> = ({ language
       titleBn: "সঠিক উত্তর: $L = 4 + 7 \\times 0.01 = 4.07\\text{ cm}$",
       titleEn: "Unlocked: $L = 4 + 7 \\times 0.01 = 4.07\\text{ cm}$",
       bodyBn:
-        "সঠিক উত্তর মিলতেই সাথী বাংলায় ব্যাখ্যা দেয় এবং ভল্টের দরজা খুলে যায়।",
+        "সঠিক উত্তর মিলতেই সাথী বাংলায় ব্যাখ্যা দেয় এবং মূল দরজার তালা খুলে যায়।",
       bodyEn:
         "Sathi explains why in Bangla and the corridor gate slides open with XP credit.",
     },
@@ -95,8 +95,8 @@ export const ScrollStorySection: React.FC<ScrollStorySectionProps> = ({ language
           </h2>
           <p className="text-sm text-muted-foreground">
             {language === "bn"
-              ? "স্ক্রল করলেই দেখবে কীভাবে পাঠ্যবইয়ের একটি অনুচ্ছেদ ৩ডি এস্কেপ গেমে বদলে যায়।"
-              : "Scroll to follow how a single NCTB textbook paragraph becomes an interactive 3D escape level."}
+              ? "স্ক্রল করলেই দেখবে কীভাবে যেকোনো পাঠ্যবই বা নোটের একটি অধ্যায় ৩ডি এস্কেপ গেমে বদলে যায়।"
+              : "Scroll to follow how any textbook passage or uploaded note becomes an interactive 3D escape level."}
           </p>
         </div>
 
@@ -171,7 +171,7 @@ export const ScrollStorySection: React.FC<ScrollStorySectionProps> = ({ language
                 <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-400 font-semibold">
                   <span className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4" />
-                    {language === "bn" ? "ভল্টের গেট আনলক হয়েছে!" : "Chamber Gate Unlocked!"}
+                    {language === "bn" ? "মূল দরজার তালা খুলে গেছে!" : "Security Gate Unlocked!"}
                   </span>
                   <span className="font-mono text-amber-400">+50 Coins</span>
                 </div>

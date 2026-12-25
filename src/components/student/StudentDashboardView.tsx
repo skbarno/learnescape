@@ -13,7 +13,11 @@ import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { BanglaVoiceTour } from "@/components/shared/BanglaVoiceTour";
+import {
+  analyzeUploadAndSave,
+  buildAndSaveCustomEscapeGameAsync,
+  proposeGamePlanFromPrompt,
+} from "@/lib/game-builder-pipeline";
 import { useToast } from "@/components/shared/ToastProvider";
 import {
   Dialog,
@@ -135,15 +139,25 @@ export function StudentDashboardView() {
     localStorage.setItem("l2s_today_tasks", JSON.stringify(next));
   };
 
-  const handleUploadNotes = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadNotes = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     toast({
-      title: language === "bn" ? "আপলোড থেকে গেম তৈরি হচ্ছে..." : "Building game from your file...",
+      title: language === "bn" ? "পিডিএফ/ছবি বিশ্লেষণ করে নতুন গেম তৈরি হচ্ছে..." : "Analyzing file & building custom 3D game...",
       description: file.name,
       variant: "success",
     });
-    router.push(`/app/escape/phy-c9-ch01?custom=true&source=${encodeURIComponent(file.name)}`);
+    const uploaded = await analyzeUploadAndSave(file, "", user?.username, language);
+    if (!uploaded.ok || !uploaded.record) {
+      toast({
+        title: language === "bn" ? "আপলোড ত্রুটি" : "Upload error",
+        description: language === "bn" ? uploaded.errorBn : uploaded.errorEn,
+      });
+      return;
+    }
+    const plan = proposeGamePlanFromPrompt(uploaded.record.detectedConcepts[0] || file.name, uploaded.record);
+    const { savedGame } = await buildAndSaveCustomEscapeGameAsync(plan, uploaded.record, language);
+    router.push(`/app/escape/phy-c9-ch01?customId=${encodeURIComponent(savedGame.id)}`);
   };
 
   const handleConfirmClassChange = (e: React.FormEvent) => {
@@ -159,7 +173,6 @@ export function StudentDashboardView() {
 
   return (
     <AppShell allowedRoles={["student"]} breadcrumbs={[{ label: t("sidebar.dashboard") }]}>
-      <BanglaVoiceTour username={user?.username} />
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
         {/* Main Action Banner */}
         <PageHeader

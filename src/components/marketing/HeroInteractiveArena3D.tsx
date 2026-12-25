@@ -52,9 +52,9 @@ const STATION_SPECS = [
     x: 2.35,
     z: -1.35,
     colorHex: "#f59e0b",
-    formula: "Terminal Auth",
+    formula: "v = u + at",
     labelBn: "স্টেশন ৩: কম্পিউটার",
-    labelEn: "Station 3: Terminal",
+    labelEn: "Station 3: Computer Desk",
     mcqIndex: 2,
   },
 ];
@@ -532,7 +532,7 @@ export const HeroInteractiveArena3D: React.FC<HeroInteractiveArena3DProps> = ({ 
         setCoins((c) => c + 50);
         setXp((x) => x + 80);
         rigRef.current?.fadeTo("victory", 0.25);
-        setRewardBurst("+50 Coins · +80 XP");
+        setRewardBurst(language === "bn" ? "+৫০ কয়েন · +৮০ পয়েন্ট" : "+50 Coins · +80 XP");
         setTimeout(() => {
           setRewardBurst(null);
           rigRef.current?.fadeTo("walk", 0.35);
@@ -548,7 +548,7 @@ export const HeroInteractiveArena3D: React.FC<HeroInteractiveArena3DProps> = ({ 
         <div className="flex items-center gap-2.5">
           <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 gap-1 font-mono">
             <Zap className="h-3 w-3" />
-            <span>LVL 4</span>
+            <span>{language === "bn" ? "লেভেল ৪" : "Level 4"}</span>
           </Badge>
           <div className="flex items-center gap-1.5">
             <div className="w-20 h-2 rounded-full bg-white/10 overflow-hidden">
@@ -557,7 +557,7 @@ export const HeroInteractiveArena3D: React.FC<HeroInteractiveArena3DProps> = ({ 
                 style={{ width: `${Math.min(100, Math.round((xp / 400) * 100))}%` }}
               />
             </div>
-            <span className="font-mono text-[11px] text-emerald-300">{xp} XP</span>
+            <span className="font-mono text-[11px] text-emerald-300">{language === "bn" ? `${xp} পয়েন্ট` : `${xp} XP`}</span>
           </div>
         </div>
 
@@ -572,10 +572,10 @@ export const HeroInteractiveArena3D: React.FC<HeroInteractiveArena3DProps> = ({ 
             variant="ghost"
             onClick={() => setVideoFallback((v) => !v)}
             className="h-7 px-2 text-[11px] text-slate-300 hover:text-white gap-1"
-            title="Switch 3D / Video Preview"
+            title={language === "bn" ? "৩ডি বা ভিডিও মোড" : "Switch 3D / Video Preview"}
           >
             {videoFallback ? <Box className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
-            <span>{videoFallback ? "3D" : "Video"}</span>
+            <span>{videoFallback ? (language === "bn" ? "৩ডি দৃশ্য" : "3D") : (language === "bn" ? "ভিডিও" : "Video")}</span>
           </Button>
         </div>
       </div>

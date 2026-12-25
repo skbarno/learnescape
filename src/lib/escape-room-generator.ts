@@ -2,6 +2,32 @@ import { Chapter, SUBJECTS_CLASS_10 } from "./curriculum-data";
 import { selectQuestionForAdaptiveTurn } from "./rag-pipeline";
 import { LearnerMemory } from "./learner-memory";
 
+export interface CustomStationTask {
+  stationNumber: number;
+  kind: "mcq" | "short_lock" | "scenario" | "boss_open";
+  titleBn: string;
+  titleEn: string;
+  objectiveBn: string;
+  objectiveEn: string;
+  hintBn: string;
+  hintEn: string;
+  sourceCitationBn: string;
+  sourceCitationEn: string;
+  questionBn?: string;
+  questionEn?: string;
+  options?: { id: string; textBn: string; textEn: string; isCorrect: boolean }[];
+  explanationBn?: string;
+  explanationEn?: string;
+  promptBn?: string;
+  promptEn?: string;
+  acceptedAnswers?: string[];
+  problemBn?: string;
+  problemEn?: string;
+  sampleAnswerBn?: string;
+  sampleAnswerEn?: string;
+  requiredKeywords?: string[];
+}
+
 export interface GeneratedEscapeRoom {
   id: string;
   sourceType: "curriculum" | "custom_upload";
@@ -10,6 +36,12 @@ export interface GeneratedEscapeRoom {
   subjectEn: string;
   subjectBn: string;
   themeSlug: "chemistry_lab" | "bengal_archive" | "orbital_station" | "crypto_vault" | "biology_cell";
+  worldTheme?: "science_complex" | "ancient_library" | "eco_city";
+  storyIntroBn?: string;
+  storyIntroEn?: string;
+  citationsBn?: string[];
+  citationsEn?: string[];
+  customStations?: CustomStationTask[];
   themeNameEn: string;
   themeNameBn: string;
   totalTimeSeconds: number;

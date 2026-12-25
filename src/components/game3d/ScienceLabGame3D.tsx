@@ -19,6 +19,7 @@ import { Chamber1Recall } from "@/components/game/Chamber1Recall";
 import { Chamber4KhataVision } from "@/components/game/Chamber4KhataVision";
 import { InteractiveSimTask } from "@/components/game/InteractiveSimTask";
 import { CreativeQuestionPanel } from "@/components/game/CreativeQuestionPanel";
+import { CustomStationTaskPanel } from "@/components/game/CustomStationTaskPanel";
 import { EscapeDebriefModal } from "@/components/game/EscapeDebriefModal";
 import {
   ExitDoorChallengeTask,
@@ -32,7 +33,9 @@ import {
   saveVoiceSettings,
   speakGuideLine,
   stopVoiceSpeech,
+  VOICE_STATUS_EVENT,
   VoiceSettings,
+  VoiceStatusDetail,
 } from "@/lib/voice-guide";
 import {
   EscapePlayMode,
@@ -128,6 +131,10 @@ function playLabSfx(kind: "unlock" | "wrong" | "hint" | "victory", muted: boolea
   }
 }
 
+function toBnDigits(n: number): string {
+  return String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)] || d);
+}
+
 function formatTimer(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -143,8 +150,16 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
   const { language } = useLanguage();
   const { user, addReward } = useAuth();
   const labKit = useMemo(
-    () => buildLabKitForChapter(room.id, room.titleBn, room.titleEn),
-    [room.id, room.titleBn, room.titleEn]
+    () => buildLabKitForChapter(room.id, room.titleBn, room.titleEn, room),
+    [room]
+  );
+  const exitStationNum = useMemo(() => {
+    const exitSt = labKit.interactables.find((s) => s.kind === "exit_door_final");
+    return exitSt?.stationNumber ?? labKit.interactables[labKit.interactables.length - 1]?.stationNumber ?? 7;
+  }, [labKit.interactables]);
+  const preStationNums = useMemo(
+    () => labKit.interactables.filter((s) => s.stationNumber !== exitStationNum).map((s) => s.stationNumber),
+    [labKit.interactables, exitStationNum]
   );
 
   const equippedChar = getCharacterById(user?.equippedCharacterId);
@@ -179,6 +194,18 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [qualityPreset, setQualityPreset] = useState<"high" | "low">("high");
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(() => loadVoiceSettings());
+  const [voiceBlocked, setVoiceBlocked] = useState(false);
+
+  useEffect(() => {
+    const onVoiceStatus = (e: Event) => {
+      const detail = (e as CustomEvent<VoiceStatusDetail>).detail;
+      if (!detail) return;
+      if (detail.status === "autoplay_blocked") setVoiceBlocked(true);
+      else if (detail.status === "speaking" || detail.status === "ended") setVoiceBlocked(false);
+    };
+    window.addEventListener(VOICE_STATUS_EVENT, onVoiceStatus);
+    return () => window.removeEventListener(VOICE_STATUS_EVENT, onVoiceStatus);
+  }, []);
   const [guideCaption, setGuideCaption] = useState<string | null>(null);
   const [radarPos, setRadarPos] = useState<{ x: number; z: number }>({
     x: labKit.spawnPosition[0],
@@ -203,12 +230,13 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
       worldRef.current.stations.forEach((st) => {
         st.setSolved(completedStations.includes(st.stationNumber));
       });
-      const digits = labKit.interactables
-        .slice(0, 6)
-        .map((st) => (completedStations.includes(st.stationNumber) ? st.doorCodeDigit : null));
+      const digits = preStationNums.map((n) => {
+        const st = labKit.interactables.find((s) => s.stationNumber === n);
+        return st && completedStations.includes(n) ? st.doorCodeDigit : null;
+      });
       worldRef.current.updateDoorCodeBanner(digits);
     }
-  }, [completedStations, labKit.interactables]);
+  }, [completedStations, labKit.interactables, preStationNums]);
 
   useEffect(() => {
     activeStationRef.current = activeStationNum;
@@ -325,7 +353,7 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
     return () => clearTimeout(timer);
   }, [playMode, showDebrief, isEscapedAnim, language, showAlert]);
 
-  const preTasksReady = [1, 2, 3, 4, 5, 6].every((n) => completedStations.includes(n));
+  const preTasksReady = preStationNums.every((n) => completedStations.includes(n));
 
   const tryOpenStation = useCallback(
     (num: number) => {
@@ -337,8 +365,8 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
         );
         return;
       }
-      if (num === 7 && ![1, 2, 3, 4, 5, 6].every((n) => completedRef.current.includes(n))) {
-        const remaining = [1, 2, 3, 4, 5, 6].filter((n) => !completedRef.current.includes(n)).length;
+      if (num === exitStationNum && !preStationNums.every((n) => completedRef.current.includes(n))) {
+        const remaining = preStationNums.filter((n) => !completedRef.current.includes(n)).length;
         playLabSfx("wrong", voiceSettings.muted);
         speakSathi(
           `বহির্গমন দরজা খুলতে হলে আগে বাকি ${remaining}টি ল্যাব স্টেশনের কোড সংগ্রহ করো!`,
@@ -346,14 +374,18 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
         );
         showAlert(
           language === "bn"
-            ? `এখনও ${remaining}টি স্টেশন বাকি! দরজার ৬টি কোড সংগ্রহ করো।`
-            : `${remaining} stations left! Collect all 6 door digits first.`
+            ? `এখনও ${remaining}টি স্টেশন বাকি! দরজার ${preStationNums.length}টি কোড সংগ্রহ করো।`
+            : `${remaining} stations left! Collect all ${preStationNums.length} door digits first.`
         );
         return;
       }
+      const targetMeta = labKit.interactables.find((s) => s.stationNumber === num);
+      if (targetMeta && !voiceSettings.muted) {
+        speakSathi(targetMeta.hintBn, targetMeta.hintEn);
+      }
       setActiveStationNum(num);
     },
-    [language, showAlert, speakSathi, voiceSettings.muted]
+    [exitStationNum, labKit.interactables, language, preStationNums, showAlert, speakSathi, voiceSettings.muted]
   );
 
   // Keyboard listener (WASD + E to interact + Escape to pause)
@@ -724,9 +756,11 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
       playLabSfx("unlock", voiceSettings.muted);
 
       showAlert(language === "bn" ? stMeta.worldChangeDescBn : stMeta.worldChangeDescEn);
+      const solvedPre = preStationNums.filter((n) => nextList.includes(n)).length;
+      const totalPre = preStationNums.length;
       speakSathi(
-        `${stMeta.worldChangeDescBn} ${nextList.length < 6 ? "পরের তীর অনুসরণ করো!" : "সব কোড সংগ্রহ হয়েছে, এবার মূল বহির্গমন দরজায় যাও!"}`,
-        `${stMeta.worldChangeDescEn} ${nextList.length < 6 ? "Follow the green arrow to the next station!" : "All 6 codes collected — head to the Exit Door!"}`
+        `${stMeta.worldChangeDescBn} ${solvedPre < totalPre ? "পরের তীর অনুসরণ করো!" : "সব কোড সংগ্রহ হয়েছে, এবার মূল বহির্গমন দরজায় যাও!"}`,
+        `${stMeta.worldChangeDescEn} ${solvedPre < totalPre ? "Follow the green arrow to the next station!" : "All codes collected — head to the Exit Door!"}`
       );
 
       if (multiplayerOn) {
@@ -734,7 +768,7 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
           roomCode,
           handle: user?.username || `guest_${roomCode.slice(-3)}`,
           characterId: equippedChar.id,
-          progressPct: Math.round((nextList.length / 7) * 100),
+          progressPct: Math.round((nextList.length / labKit.interactables.length) * 100),
           stationsCleared: nextList,
           escaped: false,
         });
@@ -748,6 +782,7 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
       labKit.interactables,
       language,
       multiplayerOn,
+      preStationNums,
       roomCode,
       sessionId,
       showAlert,
@@ -760,8 +795,8 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
   const handleFinalExitUnlocked = useCallback(
     (finalPostPct: number) => {
       setPostScorePct(finalPostPct);
-      if (!completedStations.includes(7)) {
-        const nextList = [...completedStations, 7];
+      if (!completedStations.includes(exitStationNum)) {
+        const nextList = [...completedStations, exitStationNum];
         setCompletedStations(nextList);
         setSessionCoins((c) => c + 250);
         setSessionXp((x) => x + 350);
@@ -852,9 +887,10 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
     showAlert(language === "bn" ? `সাথীর হিন্ট: ${target.hintBn}` : `Hint: ${target.hintEn}`);
   };
 
-  const collectedDigits = labKit.interactables
-    .slice(0, 6)
-    .map((st) => (completedStations.includes(st.stationNumber) ? st.doorCodeDigit : null));
+  const collectedDigits = preStationNums.map((n) => {
+    const st = labKit.interactables.find((s) => s.stationNumber === n);
+    return st && completedStations.includes(n) ? st.doorCodeDigit : null;
+  });
 
   const accuracyPct = Math.max(
     55,
@@ -1012,8 +1048,8 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
                 <Sparkles className="w-3 h-3 shrink-0" />
                 <span>
                   {language === "bn"
-                    ? `লক্ষ্য (${completedStations.length}/৭ সম্পন্ন)`
-                    : `OBJECTIVE (${completedStations.length}/7 DONE)`}
+                    ? `লক্ষ্য (${completedStations.length}/${toBnDigits(labKit.interactables.length)} সম্পন্ন)`
+                    : `OBJECTIVE (${completedStations.length}/${labKit.interactables.length} DONE)`}
                 </span>
               </div>
               <div className="text-xs font-semibold text-white truncate mt-0.5">
@@ -1031,7 +1067,7 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
             <div className="border-t border-white/10 p-2 space-y-1 max-h-60 overflow-y-auto">
               {labKit.interactables.map((st) => {
                 const done = completedStations.includes(st.stationNumber);
-                const lockedExit = st.stationNumber === 7 && !preTasksReady;
+                const lockedExit = st.stationNumber === exitStationNum && !preTasksReady;
                 return (
                   <button
                     key={st.id}
@@ -1092,14 +1128,14 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
             <div className="flex items-center justify-between text-cyan-300 font-semibold">
               <span>
                 @{user?.username || `guest_${roomCode.slice(-3)}`} ·{" "}
-                {language === "bn" ? `স্টেশন সমাধান ${mySolved}/৭` : `Solved ${mySolved}/7`}
+                {language === "bn" ? `স্টেশন সমাধান ${toBnDigits(mySolved)}/${toBnDigits(labKit.interactables.length)}` : `Solved ${mySolved}/${labKit.interactables.length}`}
               </span>
               <span className="font-mono text-amber-300">Rank #{myLiveRank}</span>
             </div>
             <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all"
-                style={{ width: `${Math.round((mySolved / 7) * 100)}%` }}
+                style={{ width: `${Math.round((mySolved / labKit.interactables.length) * 100)}%` }}
               />
             </div>
             <div className="flex items-center justify-between text-slate-300">
@@ -1107,7 +1143,7 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
                 {remotePeers[0]
                   ? `@${remotePeers[0].handle} (Live Peer)`
                   : `${language === "bn" ? "এআই সহপাঠী" : "AI Classmate"} (@sathi_ai_01)`}{" "}
-                · {language === "bn" ? `সমাধান ${rivalShownSolved}/৭` : `${rivalShownSolved}/7`}
+                · {language === "bn" ? `সমাধান ${toBnDigits(rivalShownSolved)}/${toBnDigits(labKit.interactables.length)}` : `${rivalShownSolved}/${labKit.interactables.length}`}
               </span>
               {firestoreConnected && (
                 <span className="text-[9px] font-mono text-emerald-400">LIVE SYNC</span>
@@ -1217,9 +1253,46 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
           </div>
         )}
 
-        {/* Bottom-Center Sathi Bangla Voice Caption Bar */}
-        {guideCaption && activeStationNum === null && (
-          <div className="hidden sm:flex absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-xl items-center gap-3 px-4 py-2 rounded-2xl bg-[#091210]/85 border border-emerald-500/35 text-xs text-slate-100 backdrop-blur-md">
+        {/* Bottom-Center Sathi Bangla Voice Caption Bar (Visible on Desktop & Mobile + Unmute/Replay) */}
+        {guideCaption && (
+          <div
+            className={`flex absolute z-20 items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#091210]/92 border text-xs text-slate-100 backdrop-blur-md shadow-xl transition-all ${
+              activeStationNum !== null
+                ? "bottom-20 sm:bottom-4 left-3 sm:left-36 max-w-xs sm:max-w-md border-emerald-400/50"
+                : "bottom-20 sm:bottom-4 left-1/2 -translate-x-1/2 max-w-[92vw] sm:max-w-xl border-emerald-500/40"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const next = { ...voiceSettings, muted: false };
+                setVoiceSettings(next);
+                saveVoiceSettings(next);
+                setVoiceBlocked(false);
+                speakGuideLine(guideCaption, language, next);
+              }}
+              aria-label={language === "bn" ? "সাথীর কথা শোনাও" : "Play Sathi Voice"}
+              className={`shrink-0 flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
+                voiceBlocked
+                  ? "bg-emerald-500 text-slate-950 animate-pulse"
+                  : "bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>
+                {voiceBlocked
+                  ? language === "bn"
+                    ? "কণ্ঠ চালু করো"
+                    : "Unmute"
+                  : language === "bn"
+                  ? "শোনাও"
+                  : "Play"}
+              </span>
+            </button>
+            <span className="line-clamp-2 leading-snug">
+              <strong className="text-emerald-400 mr-1">{language === "bn" ? "সাথী:" : "Sathi:"}</strong>
+              {guideCaption}
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -1229,14 +1302,11 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
                 if (next.muted) stopVoiceSpeech();
               }}
               aria-label="Toggle Sathi Voice"
-              className="text-emerald-400 shrink-0"
+              className="text-slate-400 hover:text-white shrink-0 p-0.5"
+              title={voiceSettings.muted ? "Unmute" : "Mute"}
             >
-              {voiceSettings.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              {voiceSettings.muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
-            <span className="line-clamp-2">
-              <strong className="text-emerald-400 mr-1.5">{language === "bn" ? "সাথী:" : "Sathi:"}</strong>
-              {guideCaption}
-            </span>
             <button
               type="button"
               onClick={() => setGuideCaption(null)}
@@ -1336,69 +1406,101 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
                   {language === "bn" ? activeStationMeta.titleBn : activeStationMeta.titleEn}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveStationNum(null)}
-                aria-label="Close station panel"
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => speakSathi(activeStationMeta.hintBn, activeStationMeta.hintEn)}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>{language === "bn" ? "সাথী শোনাও" : "Listen"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStationNum(null)}
+                  aria-label="Close station panel"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {activeStationMeta.kind === "whiteboard_si_match" && (
-                <WhiteboardSiMatchTask
-                  onComplete={() => handleStationSolved(1)}
-                  onWrongAnswer={handleWrongTaskAnswer}
-                />
-              )}
+              {room.customStations?.length ? (
+                (() => {
+                  const customTask = room.customStations.find(
+                    (c) => c.stationNumber === activeStationMeta.stationNumber
+                  );
+                  if (!customTask) return null;
+                  return (
+                    <CustomStationTaskPanel
+                      key={`${room.id}-${customTask.stationNumber}`}
+                      task={customTask}
+                      doorCodeFull={labKit.doorCodeFull}
+                      collectedDigits={collectedDigits}
+                      onComplete={() => handleStationSolved(activeStationMeta.stationNumber)}
+                      onEscapeSuccess={handleFinalExitUnlocked}
+                      onWrongAnswer={handleWrongTaskAnswer}
+                    />
+                  );
+                })()
+              ) : (
+                <>
+                  {activeStationMeta.kind === "whiteboard_si_match" && (
+                    <WhiteboardSiMatchTask
+                      onComplete={() => handleStationSolved(1)}
+                      onWrongAnswer={handleWrongTaskAnswer}
+                    />
+                  )}
 
-              {activeStationMeta.kind === "vernier_caliper_sim" && (
-                <InteractiveSimTask
-                  chapterId="phy-c9-ch01"
-                  onComplete={() => handleStationSolved(2)}
-                  onWrongAnswer={handleWrongTaskAnswer}
-                />
-              )}
+                  {activeStationMeta.kind === "vernier_caliper_sim" && (
+                    <InteractiveSimTask
+                      chapterId="phy-c9-ch01"
+                      onComplete={() => handleStationSolved(2)}
+                      onWrongAnswer={handleWrongTaskAnswer}
+                    />
+                  )}
 
-              {activeStationMeta.kind === "screw_gauge_sim" && (
-                <ScrewGaugeZeroErrorTask
-                  onComplete={() => handleStationSolved(3)}
-                  onWrongAnswer={handleWrongTaskAnswer}
-                />
-              )}
+                  {activeStationMeta.kind === "screw_gauge_sim" && (
+                    <ScrewGaugeZeroErrorTask
+                      onComplete={() => handleStationSolved(3)}
+                      onWrongAnswer={handleWrongTaskAnswer}
+                    />
+                  )}
 
-              {activeStationMeta.kind === "computer_terminal_mcq" && (
-                <Chamber1Recall
-                  chapterId={room.id}
-                  data={room.chambers.chamber1}
-                  onComplete={() => handleStationSolved(4)}
-                  onWrongAnswer={handleWrongTaskAnswer}
-                />
-              )}
+                  {activeStationMeta.kind === "computer_terminal_mcq" && (
+                    <Chamber1Recall
+                      chapterId={room.id}
+                      data={room.chambers.chamber1}
+                      onComplete={() => handleStationSolved(4)}
+                      onWrongAnswer={handleWrongTaskAnswer}
+                    />
+                  )}
 
-              {activeStationMeta.kind === "professor_desk_cq" && (
-                <CreativeQuestionPanel
-                  task={getCreativeQuestionForChapter(room.id)}
-                  onComplete={() => handleStationSolved(5)}
-                />
-              )}
+                  {activeStationMeta.kind === "professor_desk_cq" && (
+                    <CreativeQuestionPanel
+                      task={getCreativeQuestionForChapter(room.id)}
+                      onComplete={() => handleStationSolved(5)}
+                    />
+                  )}
 
-              {activeStationMeta.kind === "notebook_desk_vision" && (
-                <Chamber4KhataVision
-                  data={room.chambers.chamber4}
-                  onComplete={() => handleStationSolved(6)}
-                />
-              )}
+                  {activeStationMeta.kind === "notebook_desk_vision" && (
+                    <Chamber4KhataVision
+                      data={room.chambers.chamber4}
+                      onComplete={() => handleStationSolved(6)}
+                    />
+                  )}
 
-              {activeStationMeta.kind === "exit_door_final" && (
-                <ExitDoorChallengeTask
-                  expectedCode={labKit.doorCodeFull}
-                  collectedDigits={collectedDigits}
-                  onEscapeSuccess={handleFinalExitUnlocked}
-                  onWrongAnswer={handleWrongTaskAnswer}
-                />
+                  {activeStationMeta.kind === "exit_door_final" && (
+                    <ExitDoorChallengeTask
+                      expectedCode={labKit.doorCodeFull}
+                      collectedDigits={collectedDigits}
+                      onEscapeSuccess={handleFinalExitUnlocked}
+                      onWrongAnswer={handleWrongTaskAnswer}
+                    />
+                  )}
+                </>
               )}
             </div>
           </aside>

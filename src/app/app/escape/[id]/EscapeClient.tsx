@@ -38,10 +38,13 @@ function EscapeRoomContent({ id }: { id: string }) {
       base = getEscapeRoomById("phy-c9-ch01");
     }
     if (!base) return null;
+    if (base.sourceType === "custom_upload") {
+      return base;
+    }
 
     const memory = loadLearnerMemory(false);
     return enrichEscapeRoomFromAdaptiveEngine(base, memory);
-  }, [id, isCustom, sourceName]);
+  }, [id, isCustom, customId, sourceName]);
 
   if (!room) {
     return notFound();

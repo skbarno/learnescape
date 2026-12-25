@@ -55,6 +55,7 @@ const MCP_SERVERS = [
     name: "classroom-sync",
     path: "mcp/classroom-sync/index.ts",
     tools: "create_batch_session, assign_escape_homework, export_institutional_report",
+    note: "Institutional MCP tool package (UI scopes cleanly to student & admin)",
   },
 ];
 
@@ -183,6 +184,9 @@ export function ArchitectureView() {
                     </Badge>
                   </div>
                   <div className="text-muted-foreground">Tools: {m.tools}</div>
+                  {"note" in m && m.note && (
+                    <div className="text-[10.5px] text-amber-400">{m.note}</div>
+                  )}
                 </div>
               ))}
             </CardContent>

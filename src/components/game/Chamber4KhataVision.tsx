@@ -145,7 +145,7 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
         <MathKeyboardInput
           value={finalExpression}
           onChange={setFinalExpression}
-          placeholder={language === "bn" ? "যেমন: v = 20 বা s = \\frac{1}{2}at^2" : "e.g. v = 20 or s = \\frac{1}{2}at^2"}
+          placeholder={language === "bn" ? "যেমন: 20 অথবা 4.07 cm" : "e.g. 20 or 4.07 cm"}
         />
       </div>
 

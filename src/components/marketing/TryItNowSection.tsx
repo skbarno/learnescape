@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { EXAM_MCQS, EXAM_CREATIVE_QUESTIONS } from "@/lib/task-schemas";
-import { speakGuideLine } from "@/lib/voice-guide";
+import { speakGuideLine, stopVoiceSpeech, VOICE_STATUS_EVENT, VoiceStatusDetail } from "@/lib/voice-guide";
 import { MathText } from "@/components/shared/MathText";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Volume2, CheckCircle2, AlertCircle, Camera } from "lucide-react";
+import { Volume2, VolumeX, CheckCircle2, AlertCircle, Camera } from "lucide-react";
 
 interface TryItNowSectionProps {
   language: "bn" | "en";
@@ -23,11 +23,39 @@ export const TryItNowSection: React.FC<TryItNowSectionProps> = ({ language }) =>
   const [cqRevealed, setCqRevealed] = useState<boolean>(false);
   const [khataChecked, setKhataChecked] = useState<boolean>(false);
   const [voiceCaption, setVoiceCaption] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onStatus = (e: Event) => {
+      const detail = (e as CustomEvent<VoiceStatusDetail>).detail;
+      if (!detail) return;
+      if (detail.status === "speaking") {
+        setIsSpeaking(true);
+        setVoiceNotice(null);
+      } else if (detail.status === "ended") {
+        setIsSpeaking(false);
+      } else if (detail.status === "unavailable" || detail.status === "autoplay_blocked") {
+        setIsSpeaking(false);
+        setVoiceNotice(language === "bn" ? detail.messageBn || null : detail.messageEn || null);
+      }
+    };
+    window.addEventListener(VOICE_STATUS_EVENT, onStatus);
+    return () => window.removeEventListener(VOICE_STATUS_EVENT, onStatus);
+  }, [language]);
 
   const handleSpeakSathi = (lineBn: string, lineEn: string) => {
     const text = language === "bn" ? lineBn : lineEn;
     setVoiceCaption(text);
-    speakGuideLine(text, language, { muted: false, rate: 0.96, volume: 0.9 });
+    setVoiceNotice(null);
+    setIsSpeaking(true);
+    speakGuideLine(
+      text,
+      language,
+      { muted: false, rate: 1.0, volume: 0.95 },
+      () => setIsSpeaking(true),
+      () => setIsSpeaking(false)
+    );
   };
 
   return (
@@ -35,15 +63,15 @@ export const TryItNowSection: React.FC<TryItNowSectionProps> = ({ language }) =>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div className="space-y-2 max-w-2xl">
           <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
-            {language === "bn" ? "এখনই পরখ করো" : "Interactive Live Engine"}
+            {language === "bn" ? "নমুনা প্রশ্ন · সাইন আপ ছাড়াই" : "Live Sample Preview"}
           </Badge>
           <h2 className="type-h1 text-foreground">
             {language === "bn" ? "সাইন আপ ছাড়াই এক্ষুনি চেষ্টা করো" : "Try a Real Task Right Now"}
           </h2>
           <p className="text-sm text-muted-foreground">
             {language === "bn"
-              ? "আসল প্রশ্ন ইঞ্জিন, KaTeX গণিত এবং সাথীর বাংলা ভয়েস গাইড নিচেই পরীক্ষা করো।"
-              : "Test real MCQ, Creative CQ, and handwritten notebook grading with live KaTeX math."}
+              ? "যেকোনো শ্রেণি বা বিষয়ের নমুনা প্রশ্ন, পরিষ্কার গণিত সমাধান ও সাথীর বাংলা ভয়েস গাইড নিচেই পরখ করে দেখো।"
+              : "Test a sample question with clean math formatting, creative steps, notebook checks, and Sathi voice guide."}
           </p>
         </div>
 
@@ -51,23 +79,39 @@ export const TryItNowSection: React.FC<TryItNowSectionProps> = ({ language }) =>
           type="button"
           variant="outline"
           size="sm"
-          onClick={() =>
+          onClick={() => {
+            if (isSpeaking) {
+              stopVoiceSpeech();
+              setIsSpeaking(false);
+              return;
+            }
             handleSpeakSathi(
               "হ্যালো! আমি সাথী। নিচের যেকোনো প্রশ্ন সমাধান করো, ভুল করলে আমি ধাপে ধাপে বুঝিয়ে দেব।",
               "Hello! I am Sathi. Try any question below and I will guide you step by step."
-            )
-          }
+            );
+          }}
           className="gap-2 border-primary/40 text-primary hover:bg-primary/10 shrink-0"
         >
-          <Volume2 className="h-4 w-4" />
-          <span>{language === "bn" ? "সাথীর কথা শোনো" : "Listen to Sathi"}</span>
+          {isSpeaking ? <VolumeX className="h-4 w-4 animate-pulse" /> : <Volume2 className="h-4 w-4" />}
+          <span>
+            {isSpeaking
+              ? language === "bn"
+                ? "শোনাচ্ছে · থামাও"
+                : "Speaking · Stop"
+              : language === "bn"
+              ? "সাথীর কথা শোনো"
+              : "Listen to Sathi"}
+          </span>
         </Button>
       </div>
 
       {voiceCaption && (
-        <div className="mb-5 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground flex items-center gap-2">
-          <Volume2 className="h-4 w-4 text-primary shrink-0" />
-          <span>{voiceCaption}</span>
+        <div className="mb-5 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground space-y-1">
+          <div className="flex items-center gap-2">
+            <Volume2 className={`h-4 w-4 text-primary shrink-0 ${isSpeaking ? "animate-pulse" : ""}`} />
+            <span>{voiceCaption}</span>
+          </div>
+          {voiceNotice && <div className="text-[11px] text-amber-300 pl-6">{voiceNotice}</div>}
         </div>
       )}
 
@@ -88,8 +132,8 @@ export const TryItNowSection: React.FC<TryItNowSectionProps> = ({ language }) =>
           <Card className="border-border/80 bg-card/80 backdrop-blur-md">
             <CardContent className="p-6 space-y-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="font-mono">{sampleMcq.sourceBookBn} · পৃ. {sampleMcq.pageNumber}</span>
-                <Badge variant="secondary">KaTeX Live</Badge>
+                <span>{language === "bn" ? `নমুনা প্রশ্ন · ${sampleMcq.sourceBookBn} · পৃ. ${sampleMcq.pageNumber}` : `Sample · ${sampleMcq.sourceBookEn} · p. ${sampleMcq.pageNumber}`}</span>
+                <Badge variant="secondary">{language === "bn" ? "গণিত ফরম্যাট" : "Formatted Math"}</Badge>
               </div>
               {sampleMcq.stemBn && (
                 <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
@@ -201,7 +245,7 @@ export const TryItNowSection: React.FC<TryItNowSectionProps> = ({ language }) =>
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-muted-foreground font-semibold">
                   <Camera className="h-4 w-4 text-primary" />
-                  <span>{language === "bn" ? "নমুনা খাতার ছবি (Plate #2)" : "Sample Handwritten Plate #2"}</span>
+                  <span>{language === "bn" ? "নমুনা খাতার ছবি" : "Sample Handwritten Notebook"}</span>
                 </div>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img

@@ -318,3 +318,115 @@ export async function requestServerValidateAnswer(payload: {
     return { ok: true, mode: "local_grounded" };
   }
 }
+
+export interface AnalyzedUploadResult {
+  mode: "server" | "local_fallback";
+  titleBn?: string;
+  titleEn?: string;
+  subjectBn?: string;
+  subjectEn?: string;
+  detectedConcepts: string[];
+  extractedNotes: string;
+  worldTheme?: "science_complex" | "ancient_library" | "eco_city";
+  model?: string;
+}
+
+export async function analyzeUploadedFileWithServer(payload: {
+  fileName: string;
+  mimeType: string;
+  fileBase64?: string;
+  rawText?: string;
+  userNote?: string;
+  language: "bn" | "en";
+}): Promise<AnalyzedUploadResult | null> {
+  try {
+    const res = await fetch(`${API_BASE}/analyze-upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(35_000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.mode === "server" && data?.analysis) {
+      return {
+        mode: "server",
+        model: data.model,
+        ...data.analysis,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ServerGeneratedStation {
+  stationNumber: number;
+  kind: "mcq" | "short_lock" | "scenario" | "boss_open";
+  titleBn: string;
+  titleEn: string;
+  objectiveBn?: string;
+  objectiveEn?: string;
+  hintBn: string;
+  hintEn: string;
+  sourceCitationBn?: string;
+  sourceCitationEn?: string;
+  questionBn?: string;
+  questionEn?: string;
+  options?: { textBn: string; textEn: string; isCorrect: boolean }[];
+  explanationBn?: string;
+  explanationEn?: string;
+  promptBn?: string;
+  promptEn?: string;
+  acceptedAnswers?: string[];
+  problemBn?: string;
+  problemEn?: string;
+  sampleAnswerBn?: string;
+  sampleAnswerEn?: string;
+  requiredKeywords?: string[];
+}
+
+export interface ServerGeneratedGameResponse {
+  mode: "server";
+  model?: string;
+  game: {
+    titleBn: string;
+    titleEn: string;
+    subjectBn: string;
+    subjectEn: string;
+    worldTheme: "science_complex" | "ancient_library" | "eco_city";
+    storyIntroBn: string;
+    storyIntroEn: string;
+    citationsBn: string[];
+    citationsEn: string[];
+    stations: ServerGeneratedStation[];
+  };
+}
+
+export async function generateCustomGameWithServer(payload: {
+  topic: string;
+  prompt?: string;
+  sourceFileName?: string;
+  extractedNotes?: string;
+  fileBase64?: string;
+  mimeType?: string;
+  language: "bn" | "en";
+}): Promise<ServerGeneratedGameResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE}/generate-game`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(35_000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.mode === "server" && data?.game && Array.isArray(data.game.stations)) {
+      return data as ServerGeneratedGameResponse;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
