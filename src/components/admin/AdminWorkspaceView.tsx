@@ -56,11 +56,10 @@ import {
   updateTeacherIssueStatus,
 } from "@/lib/teacher-validation";
 import {
-  listTeacherAppReviewsFromFirestore,
-  listTeacherContentReviewsFromFirestore,
-  listTeacherIssuesFromFirestore,
-  listTeacherReviewersFromFirestore,
+  listTeacherValidationRemoteBundle,
   publishPublicTeacherSummaryToFirestore,
+  signInWithGoogleFirebase,
+  subscribeFirebaseAuthEmail,
   updateTeacherIssueInFirestore,
 } from "@/lib/firebase-client";
 import {
@@ -207,6 +206,14 @@ function AdminWorkspaceInner() {
   const [tAppReviews, setTAppReviews] = useState<TeacherAppReview[]>(() => loadTeacherAppReviews());
   const [tIssues, setTIssues] = useState<TeacherValidationIssue[]>(() => loadTeacherIssues());
   const [devActions, setDevActions] = useState<Record<string, string>>({});
+  const [firebaseAuthEmail, setFirebaseAuthEmail] = useState<string | null>(null);
+  const [remoteBundleError, setRemoteBundleError] = useState<string | null>(null);
+  const [remoteLoadedCounts, setRemoteLoadedCounts] = useState<{
+    reviewers: number;
+    content: number;
+    app: number;
+    issues: number;
+  } | null>(null);
 
   const refreshTeacherValidation = async () => {
     const localRev = loadTeacherReviewers();
@@ -218,31 +225,36 @@ function AdminWorkspaceInner() {
     setTAppReviews(localApp);
     setTIssues(localIss);
 
-    const [remRev, remCon, remApp, remIss] = await Promise.all([
-      listTeacherReviewersFromFirestore(),
-      listTeacherContentReviewsFromFirestore(),
-      listTeacherAppReviewsFromFirestore(),
-      listTeacherIssuesFromFirestore(),
-    ]);
+    const bundle = await listTeacherValidationRemoteBundle();
+    setFirebaseAuthEmail(bundle.authEmail);
+    setRemoteBundleError(bundle.ok ? null : bundle.error || null);
+    if (bundle.ok) {
+      setRemoteLoadedCounts({
+        reviewers: bundle.reviewers.length,
+        content: bundle.contentReviews.length,
+        app: bundle.appReviews.length,
+        issues: bundle.issues.length,
+      });
+    }
 
-    if (remRev.length) {
+    if (bundle.reviewers.length) {
       const m = new Map(localRev.map((x) => [x.reviewerId, x]));
-      for (const r of remRev) m.set(r.reviewerId, r);
+      for (const r of bundle.reviewers) m.set(r.reviewerId, r);
       setTReviewers(Array.from(m.values()));
     }
-    if (remCon.length) {
+    if (bundle.contentReviews.length) {
       const m = new Map(localCon.map((x) => [x.reviewId, x]));
-      for (const r of remCon) m.set(r.reviewId, r);
+      for (const r of bundle.contentReviews) m.set(r.reviewId, r);
       setTContentReviews(Array.from(m.values()));
     }
-    if (remApp.length) {
+    if (bundle.appReviews.length) {
       const m = new Map(localApp.map((x) => [x.reviewId, x]));
-      for (const r of remApp) m.set(r.reviewId, r);
+      for (const r of bundle.appReviews) m.set(r.reviewId, r);
       setTAppReviews(Array.from(m.values()));
     }
-    if (remIss.length) {
+    if (bundle.issues.length) {
       const m = new Map(localIss.map((x) => [x.issueId, x]));
-      for (const r of remIss) m.set(r.issueId, r);
+      for (const r of bundle.issues) m.set(r.issueId, r);
       setTIssues(Array.from(m.values()));
     }
   };
@@ -340,7 +352,12 @@ function AdminWorkspaceInner() {
     checkBackendHealth().then((h) => setHealthStatus(h.statusText));
     setDraftQueue(loadDraftQuestionQueue());
     setReportedQueue(loadReportedProblems());
+    const unsub = subscribeFirebaseAuthEmail((em) => {
+      setFirebaseAuthEmail(em);
+      void refreshTeacherValidation();
+    });
     void refreshTeacherValidation();
+    return () => unsub();
   }, []);
 
   const subjects = getSubjectsForClass(selectedClass);
@@ -1371,6 +1388,98 @@ function AdminWorkspaceInner() {
             const overlaps = computeOverlappingAgreement(tContentReviews, tIssues);
             return (
               <div className="space-y-4">
+                {/* Live Cloud Firestore Connection Status & 1-Click Google Admin Auth */}
+                <Card className={firebaseAuthEmail === "contactsandipta@gmail.com" ? "border-primary/35 bg-primary/5" : "border-amber-500/40 bg-amber-500/10"}>
+                  <CardContent className="p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="font-semibold text-foreground">
+                        {firebaseAuthEmail === "contactsandipta@gmail.com"
+                          ? `Cloud Firestore Admin Connected (${firebaseAuthEmail})`
+                          : "Connect Google Admin (`contactsandipta@gmail.com`) to Fetch Remote Teacher Submissions"}
+                      </div>
+                      <p className="text-muted-foreground">
+                        {firebaseAuthEmail === "contactsandipta@gmail.com"
+                          ? `Remote synced: ${remoteLoadedCounts?.reviewers ?? 0} reviewer(s), ${remoteLoadedCounts?.content ?? 0} content review(s), ${remoteLoadedCounts?.app ?? 0} app review(s), ${remoteLoadedCounts?.issues ?? 0} issue(s).`
+                          : remoteBundleError ||
+                            "Demo Admin uses local browser storage only. Teachers submitting from their phones save to Cloud Firestore, which requires Google Sign-In as contactsandipta@gmail.com to read."}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      {firebaseAuthEmail !== "contactsandipta@gmail.com" && (
+                        <Button
+                          size="sm"
+                          onClick={async () => {
+                            const g = await signInWithGoogleFirebase();
+                            if (!g.ok) {
+                              toast({ title: "Google Sign-In issue", description: g.error, variant: "default" });
+                              return;
+                            }
+                            setFirebaseAuthEmail(g.email?.toLowerCase() || null);
+                            await refreshTeacherValidation();
+                            toast({
+                              title: `Connected as ${g.email}`,
+                              description: "Fetched remote teacher submissions from Cloud Firestore.",
+                              variant: "success",
+                            });
+                          }}
+                        >
+                          Connect Google Admin (Fetch Submissions)
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" onClick={() => void refreshTeacherValidation()}>
+                        Refresh Store
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Submitted Content & App Reviews Ledger (Visible even when 0 issues were logged!) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm">Submitted Content Reviews ({tContentReviews.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-xs max-h-56 overflow-y-auto">
+                      {tContentReviews.length === 0 ? (
+                        <p className="text-muted-foreground">No content reviews loaded yet.</p>
+                      ) : (
+                        tContentReviews.map((c) => (
+                          <div key={c.reviewId} className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-1">
+                            <div className="flex items-center justify-between font-mono text-[11px]">
+                              <span className="text-primary font-semibold">{c.reviewerPseudoId} · {c.contentId}</span>
+                              <Badge variant={c.reviewStatus === "Approved by Reviewer" ? "success" : "warning"}>{c.reviewStatus}</Badge>
+                            </div>
+                            <div className="text-muted-foreground">{c.subject} ({c.grade}) · Max Severity: {c.overallSeverity}</div>
+                            {c.generalNotes && <p className="text-foreground">{c.generalNotes}</p>}
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm">Submitted App Experience Reviews ({tAppReviews.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-xs max-h-56 overflow-y-auto">
+                      {tAppReviews.length === 0 ? (
+                        <p className="text-muted-foreground">No application experience reviews loaded yet.</p>
+                      ) : (
+                        tAppReviews.map((a) => (
+                          <div key={a.reviewId} className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-1">
+                            <div className="flex items-center justify-between font-mono text-[11px]">
+                              <span className="text-primary font-semibold">{a.reviewerPseudoId} ({a.testedFeatures.length} tested)</span>
+                              <Badge variant={a.overallStatus === "Approved" ? "success" : "warning"}>{a.overallStatus}</Badge>
+                            </div>
+                            <div className="text-muted-foreground">Tested: {a.testedFeatures.join(", ")}</div>
+                            {a.generalNotes && <p className="text-foreground">{a.generalNotes}</p>}
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                   {/* Left 8 Cols: Issues Tracking & Immutable Audit Trail */}
                   <Card className="lg:col-span-8">

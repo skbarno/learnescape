@@ -187,15 +187,17 @@ export function TeacherValidationPublicView() {
       setRegError(res.error || "Could not register reviewer profile.");
       return;
     }
-    await writeTeacherReviewerToFirestore(res.profile);
-    refreshStore();
+    const firestoreOk = await writeTeacherReviewerToFirestore(res.profile);
+    await refreshStore();
     setSelectedReviewerId(res.profile.reviewerId);
     setRealNamePrivate("");
     setInstitutionPrivate("");
     toast({
       title: `Reviewer slot ready: ${res.profile.reviewerId}`,
-      description: "Personal fields remain private unless explicit public attribution was checked.",
-      variant: "success",
+      description: firestoreOk
+        ? "Synced to Cloud Firestore cleanly. Personal fields remain private."
+        : "Saved in local browser only (Cloud Firestore unavailable or blocked).",
+      variant: firestoreOk ? "success" : "default",
     });
   };
 
@@ -222,19 +224,19 @@ export function TeacherValidationPublicView() {
       return;
     }
 
-    await writeTeacherContentReviewToFirestore(res.review);
+    const reviewOk = await writeTeacherContentReviewToFirestore(res.review);
     if (res.createdIssues) {
       for (const iss of res.createdIssues) {
         await writeTeacherIssueToFirestore(iss);
       }
     }
-    refreshStore();
+    await refreshStore();
     setContentNotes("");
     setContentCriteriaMap(makeInitialCriteriaState(CONTENT_VALIDATION_CRITERIA.map((c) => c.code)));
     toast({
-      title: "Content rubric recorded",
+      title: reviewOk ? "Content rubric synced to Cloud Firestore" : "Content rubric saved locally",
       description: `${res.review.reviewId} saved (${res.createdIssues?.length || 0} tracked issue(s) generated).`,
-      variant: "success",
+      variant: reviewOk ? "success" : "default",
     });
   };
 
@@ -254,19 +256,19 @@ export function TeacherValidationPublicView() {
       return;
     }
 
-    await writeTeacherAppReviewToFirestore(res.review);
+    const appOk = await writeTeacherAppReviewToFirestore(res.review);
     if (res.createdIssues) {
       for (const iss of res.createdIssues) {
         await writeTeacherIssueToFirestore(iss);
       }
     }
-    refreshStore();
+    await refreshStore();
     setAppNotes("");
     setAppCriteriaMap(makeInitialCriteriaState(APPLICATION_EXPERIENCE_CRITERIA.map((c) => c.code)));
     toast({
-      title: "Application validation saved",
+      title: appOk ? "App review synced to Cloud Firestore" : "App review saved locally",
       description: `${res.review.reviewId} recorded across ${res.review.testedFeatures.length} verified feature(s).`,
-      variant: "success",
+      variant: appOk ? "success" : "default",
     });
   };
 

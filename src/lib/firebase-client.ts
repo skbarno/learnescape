@@ -5,6 +5,7 @@ import {
   getAuth,
   Auth,
   GoogleAuthProvider,
+  onAuthStateChanged,
   signInWithPopup,
   signOut as firebaseSignOut,
   deleteUser as firebaseDeleteUser,
@@ -61,6 +62,16 @@ export function getFirebaseAuth(): Auth | null {
   } catch {
     return null;
   }
+}
+
+export function subscribeFirebaseAuthEmail(
+  cb: (email: string | null) => void
+): () => void {
+  const auth = getFirebaseAuth();
+  if (!auth) return () => {};
+  return onAuthStateChanged(auth, (u) => {
+    cb(u?.email ? u.email.toLowerCase() : null);
+  });
 }
 
 export async function signInWithGoogleFirebase(): Promise<{
@@ -683,6 +694,61 @@ export async function listTeacherIssuesFromFirestore(): Promise<TeacherValidatio
     return snap.docs.map((d) => d.data() as TeacherValidationIssue);
   } catch {
     return [];
+  }
+}
+
+export async function listTeacherValidationRemoteBundle(): Promise<{
+  ok: boolean;
+  authEmail: string | null;
+  reviewers: TeacherReviewerProfile[];
+  contentReviews: TeacherContentReview[];
+  appReviews: TeacherAppReview[];
+  issues: TeacherValidationIssue[];
+  error?: string;
+}> {
+  const db = getFirebaseDb();
+  const auth = getFirebaseAuth();
+  const authEmail = auth?.currentUser?.email ? auth.currentUser.email.toLowerCase() : null;
+  if (!db) {
+    return { ok: false, authEmail, reviewers: [], contentReviews: [], appReviews: [], issues: [], error: "Firestore SDK unavailable" };
+  }
+  if (!auth?.currentUser) {
+    return {
+      ok: false,
+      authEmail: null,
+      reviewers: [],
+      contentReviews: [],
+      appReviews: [],
+      issues: [],
+      error: "Not signed into Firebase Google Auth (contactsandipta@gmail.com). Click Connect Google Admin below.",
+    };
+  }
+  try {
+    const [revSnap, conSnap, appSnap, issSnap] = await Promise.all([
+      getDocs(query(collection(db, "teacher_reviewers"), limit(20))),
+      getDocs(query(collection(db, "teacher_content_reviews"), limit(100))),
+      getDocs(query(collection(db, "teacher_app_reviews"), limit(50))),
+      getDocs(query(collection(db, "teacher_issues"), limit(150))),
+    ]);
+    return {
+      ok: true,
+      authEmail,
+      reviewers: revSnap.docs.map((d) => d.data() as TeacherReviewerProfile),
+      contentReviews: conSnap.docs.map((d) => d.data() as TeacherContentReview),
+      appReviews: appSnap.docs.map((d) => d.data() as TeacherAppReview),
+      issues: issSnap.docs.map((d) => d.data() as TeacherValidationIssue),
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      authEmail,
+      reviewers: [],
+      contentReviews: [],
+      appReviews: [],
+      issues: [],
+      error: msg,
+    };
   }
 }
 
