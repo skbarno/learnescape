@@ -698,6 +698,7 @@ export function reValidateTeacherIssue(params: {
   newRating: RatingScale;
   comment: string;
   passed: boolean;
+  currentIssues?: TeacherValidationIssue[];
 }): { ok: boolean; error?: string; issues: TeacherValidationIssue[] } {
   if (!/^tchr_[A-Za-z0-9_-]{2,24}$/.test(params.reReviewerPseudoId)) {
     return {
@@ -714,7 +715,12 @@ export function reValidateTeacherIssue(params: {
     };
   }
 
-  const list = loadTeacherIssues();
+  const local = loadTeacherIssues();
+  const mergedMap = new Map(local.map((x) => [x.issueId, x]));
+  if (params.currentIssues) {
+    for (const r of params.currentIssues) mergedMap.set(r.issueId, r);
+  }
+  const list = Array.from(mergedMap.values());
   let found = false;
   const nowIso = new Date().toISOString();
   const updated = list.map((iss) => {

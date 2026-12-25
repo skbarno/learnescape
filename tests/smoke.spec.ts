@@ -284,6 +284,10 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
   });
 
   test("11. Teacher validation workflow: privacy summary, A-J review, untested-feature gate, admin fix & re-validation", async ({ page }) => {
+    // Isolate E2E browser workflow from live production Firestore so test records never pollute or get overridden by remote data.
+    await page.addInitScript(() => {
+      window.localStorage.setItem("learnescape_e2e_local_only", "1");
+    });
     const res = await page.goto("/teacher-validation");
     expect(res?.status()).toBe(200);
     await expect(page.locator("body")).toContainText("Zero Fake Reviews");

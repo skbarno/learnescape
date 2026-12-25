@@ -35,6 +35,7 @@ import {
 } from "@/lib/teacher-validation";
 import {
   fetchPublicTeacherSummaryFromFirestore,
+  listTeacherValidationRemoteBundle,
   updateTeacherIssueInFirestore,
   writeTeacherAppReviewToFirestore,
   writeTeacherContentReviewToFirestore,
@@ -93,10 +94,42 @@ export function TeacherValidationPublicView() {
     useState<PublicTeacherValidationSummary | null>(null);
 
   const refreshStore = useCallback(async () => {
-    setReviewers(loadTeacherReviewers());
-    setContentReviews(loadTeacherContentReviews());
-    setAppReviews(loadTeacherAppReviews());
-    setIssues(loadTeacherIssues());
+    const localRev = loadTeacherReviewers();
+    const localCon = loadTeacherContentReviews();
+    const localApp = loadTeacherAppReviews();
+    const localIss = loadTeacherIssues();
+    let mergedRev = localRev;
+    let mergedCon = localCon;
+    let mergedApp = localApp;
+    let mergedIss = localIss;
+
+    const bundle = await listTeacherValidationRemoteBundle();
+    if (bundle.ok) {
+      const mRev = new Map(localRev.map((x) => [x.reviewerId, x]));
+      for (const r of bundle.reviewers) mRev.set(r.reviewerId, r);
+      mergedRev = Array.from(mRev.values());
+
+      const mCon = new Map(localCon.map((x) => [x.reviewId, x]));
+      for (const r of bundle.contentReviews) mCon.set(r.reviewId, r);
+      mergedCon = Array.from(mCon.values());
+
+      const mApp = new Map(localApp.map((x) => [x.reviewId, x]));
+      for (const r of bundle.appReviews) mApp.set(r.reviewId, r);
+      mergedApp = Array.from(mApp.values());
+
+      const mIss = new Map(localIss.map((x) => [x.issueId, x]));
+      for (const r of bundle.issues) mIss.set(r.issueId, r);
+      mergedIss = Array.from(mIss.values());
+    }
+
+    setReviewers(mergedRev);
+    setContentReviews(mergedCon);
+    setAppReviews(mergedApp);
+    setIssues(mergedIss);
+    if (mergedRev.length > 0) {
+      setSelectedReviewerId((cur) => cur || mergedRev[0].reviewerId);
+    }
+
     const rem = await fetchPublicTeacherSummaryFromFirestore();
     if (rem) setRemotePublicSummary(rem);
   }, []);
@@ -281,6 +314,7 @@ export function TeacherValidationPublicView() {
       newRating,
       comment,
       passed,
+      currentIssues: issues,
     });
     if (!res.ok) {
       toast({ title: "Re-validation blocked", description: res.error, variant: "default" });
@@ -962,7 +996,29 @@ export function TeacherValidationPublicView() {
                     description="When an issue logged from Content or App Review is marked Fixed / Awaiting re-validation inside /admin?tab=teacher-validation, it opens here for final re-review."
                   />
                 ) : (
-                  awaitingRevalIssues.map((iss) => (
+                  <div className="space-y-3">
+                    {reviewers.length > 0 ? (
+                      <div className="rounded-lg border border-border bg-muted/20 p-2.5 flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-foreground">Re-Validating As Reviewer:</span>
+                        <Select
+                          aria-label="Re-validating reviewer ID"
+                          value={selectedReviewerId}
+                          onChange={(e) => setSelectedReviewerId(e.target.value)}
+                          className="max-w-xs"
+                        >
+                          {reviewers.map((r) => (
+                            <option key={r.reviewerId} value={r.reviewerId}>
+                              {r.reviewerId} · {r.subjectExpertise}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-400">
+                        Please register or select your Reviewer ID in Step 1 above on this tab before clicking Verify Fix After Correction.
+                      </div>
+                    )}
+                    {awaitingRevalIssues.map((iss) => (
                     <div key={iss.issueId} className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono font-semibold text-primary">
@@ -1019,7 +1075,8 @@ export function TeacherValidationPublicView() {
                         </Button>
                       </div>
                     </div>
-                  ))
+                  ))}
+                  </div>
                 )}
               </CardContent>
             </Card>

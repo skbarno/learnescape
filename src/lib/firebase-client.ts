@@ -125,6 +125,12 @@ export async function deleteFirebaseAuthUser(): Promise<void> {
 
 export function getFirebaseDb(): Firestore | null {
   if (typeof window === "undefined") return null;
+  if (
+    window.location.hostname === "127.0.0.1" &&
+    window.localStorage?.getItem("learnescape_e2e_local_only") === "1"
+  ) {
+    return null;
+  }
   if (dbInstance) return dbInstance;
   try {
     dbInstance = getFirestore(getOrInitApp());
