@@ -645,8 +645,14 @@ export function updateTeacherIssueStatus(params: {
   nextStatus: Exclude<IssueWorkflowStatus, "Verified after correction">;
   developerAction: string;
   note?: string;
+  currentIssues?: TeacherValidationIssue[];
 }): { ok: boolean; error?: string; issues: TeacherValidationIssue[] } {
-  const list = loadTeacherIssues();
+  const local = loadTeacherIssues();
+  const mergedMap = new Map(local.map((x) => [x.issueId, x]));
+  if (params.currentIssues) {
+    for (const r of params.currentIssues) mergedMap.set(r.issueId, r);
+  }
+  const list = Array.from(mergedMap.values());
   let found = false;
   const updated = list.map((iss) => {
     if (iss.issueId !== params.issueId) return iss;
@@ -660,11 +666,11 @@ export function updateTeacherIssueStatus(params: {
     return {
       ...iss,
       // originalRating and originalComment are NEVER overwritten
-      developerAction: params.developerAction.trim() || iss.developerAction,
+      developerAction: params.developerAction.trim() || iss.developerAction || "",
       status: params.nextStatus,
       resolutionDate: isResolvedStep ? iss.resolutionDate || nowIso.slice(0, 10) : iss.resolutionDate,
       auditTrail: [
-        ...iss.auditTrail,
+        ...(Array.isArray(iss.auditTrail) ? iss.auditTrail : []),
         {
           timestampIso: nowIso,
           actor: params.actor,
@@ -730,7 +736,7 @@ export function reValidateTeacherIssue(params: {
         finalStatus: params.passed ? ("Verified after correction" as const) : ("Needs Revision" as const),
       },
       auditTrail: [
-        ...iss.auditTrail,
+        ...(Array.isArray(iss.auditTrail) ? iss.auditTrail : []),
         {
           timestampIso: nowIso,
           actor: params.reReviewerPseudoId,
@@ -787,8 +793,11 @@ export function computeOverlappingAgreement(
     let withinOneAgreementCount = 0;
     const disagreements: OverlappingItemComparison["disagreements"] = [];
 
-    for (const c1 of first.criteria) {
-      const c2 = second.criteria.find((x) => x.criterionCode === c1.criterionCode);
+    const firstCriteria = Array.isArray(first?.criteria) ? first.criteria : [];
+    const secondCriteria = Array.isArray(second?.criteria) ? second.criteria : [];
+
+    for (const c1 of firstCriteria) {
+      const c2 = secondCriteria.find((x) => x.criterionCode === c1.criterionCode);
       if (!c2) continue;
       if (typeof c1.rating !== "number" || typeof c2.rating !== "number") continue;
 
@@ -859,7 +868,9 @@ export function buildPublicTeacherValidationSummary(params?: {
   );
 
   const uniqueItemsReviewed = new Set(contentReviews.map((r) => r.contentId));
-  const uniqueFeaturesTested = new Set(appReviews.flatMap((r) => r.testedFeatures));
+  const uniqueFeaturesTested = new Set(
+    appReviews.flatMap((r) => (Array.isArray(r.testedFeatures) ? r.testedFeatures : []))
+  );
 
   const issuesResolvedCount = issues.filter(
     (i) => i.status === "Fixed" || i.status === "Verified after correction"

@@ -475,7 +475,27 @@ runCheck("Dual-teacher overlap agreement preserves unresolved Critical issues wi
   assert.equal(overlaps.length, 1);
   assert.equal(overlaps[0].reviewerIds.length, 2);
   assert.equal(overlaps[0].disagreements.length, 1);
-  return "Dual-teacher overlap & disagreement computation verified";
+
+  // Verify old-shape Firestore documents with undefined arrays never throw during aggregation/overlap/update
+  const legacySafeSummary = tValMod.buildPublicTeacherValidationSummary({
+    reviewers: [],
+    contentReviews: [
+      { reviewId: "old_1", reviewerPseudoId: "tchr_01_old", contentId: "phy-kin-pre-1", subject: "Physics", grade: "Class 9-10", overallSeverity: "None", reviewStatus: "Ready Pending Overlap", generalNotes: "", createdAt: 1 },
+      { reviewId: "old_2", reviewerPseudoId: "tchr_02_old", contentId: "phy-kin-pre-1", subject: "Physics", grade: "Class 9-10", overallSeverity: "None", reviewStatus: "Ready Pending Overlap", generalNotes: "", createdAt: 2 },
+    ],
+    appReviews: [{ reviewId: "app_old", reviewerPseudoId: "tchr_01_old", overallStatus: "Needs Revision", generalNotes: "", createdAt: 1 }],
+    issues: [{ issueId: "ISS-LEGACY-1", sourceType: "content", sourceReviewId: "old_1", reviewerPseudoId: "tchr_01_old", targetId: "phy-kin-pre-1", criterion: "A", originalRating: 3, originalComment: "Test", severity: "Medium", suggestedChange: "Fix", developerAction: "", status: "Submitted", resolutionDate: null, reValidation: null, createdAt: 1 }],
+  });
+  assert.equal(legacySafeSummary.contentReviewsSubmittedCount, 2);
+  const legacyUpd = tValMod.updateTeacherIssueStatus({
+    issueId: "ISS-LEGACY-1",
+    actor: "admin",
+    nextStatus: "Fixed",
+    developerAction: "Patched",
+    currentIssues: [{ issueId: "ISS-LEGACY-1", sourceType: "content", sourceReviewId: "old_1", reviewerPseudoId: "tchr_01_old", targetId: "phy-kin-pre-1", criterion: "A", originalRating: 3, originalComment: "Test", severity: "Medium", suggestedChange: "Fix", developerAction: "", status: "Submitted", resolutionDate: null, reValidation: null, createdAt: 1 }],
+  });
+  assert.equal(legacyUpd.ok, true);
+  return "Dual-teacher overlap & legacy undefined-array crash guards verified";
 });
 
 console.log(

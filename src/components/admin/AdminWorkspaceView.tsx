@@ -1468,10 +1468,10 @@ function AdminWorkspaceInner() {
                         tAppReviews.map((a) => (
                           <div key={a.reviewId} className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-1">
                             <div className="flex items-center justify-between font-mono text-[11px]">
-                              <span className="text-primary font-semibold">{a.reviewerPseudoId} ({a.testedFeatures.length} tested)</span>
+                              <span className="text-primary font-semibold">{a.reviewerPseudoId} ({(a.testedFeatures || []).length} tested)</span>
                               <Badge variant={a.overallStatus === "Approved" ? "success" : "warning"}>{a.overallStatus}</Badge>
                             </div>
-                            <div className="text-muted-foreground">Tested: {a.testedFeatures.join(", ")}</div>
+                            <div className="text-muted-foreground">Tested: {(a.testedFeatures || []).join(", ") || "None listed"}</div>
                             {a.generalNotes && <p className="text-foreground">{a.generalNotes}</p>}
                           </div>
                         ))
@@ -1564,7 +1564,8 @@ function AdminWorkspaceInner() {
                                       issueId: iss.issueId,
                                       actor: "admin:contactsandipta@gmail.com",
                                       nextStatus: st,
-                                      developerAction: devActions[iss.issueId] ?? iss.developerAction,
+                                      developerAction: devActions[iss.issueId] ?? iss.developerAction ?? "",
+                                      currentIssues: tIssues,
                                     });
                                     if (res.ok) {
                                       setTIssues(res.issues);
@@ -1581,10 +1582,10 @@ function AdminWorkspaceInner() {
                               ))}
                             </div>
                             <div className="border-t border-border/60 pt-1.5 space-y-1 text-[11px] text-muted-foreground">
-                              <div className="font-semibold text-foreground">Audit Trail ({iss.auditTrail.length}):</div>
-                              {iss.auditTrail.slice(-3).map((a, idx) => (
+                              <div className="font-semibold text-foreground">Audit Trail ({(iss.auditTrail || []).length}):</div>
+                              {(iss.auditTrail || []).slice(-3).map((a, idx) => (
                                 <div key={idx} className="font-mono">
-                                  [{a.timestampIso.slice(0, 19)}] {a.actor}: {a.statusFrom} -&gt; {a.statusTo} ({a.note})
+                                  [{String(a.timestampIso || "").slice(0, 19)}] {a.actor}: {a.statusFrom} -&gt; {a.statusTo} ({a.note})
                                 </div>
                               ))}
                             </div>

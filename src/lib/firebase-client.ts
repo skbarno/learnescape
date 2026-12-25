@@ -28,7 +28,10 @@ import {
 } from "firebase/firestore";
 import type { PilotEventRecord, PilotFeedbackSubmission } from "./pilot-evidence";
 import type {
+  CriterionEvaluationEntry,
   PublicTeacherValidationSummary,
+  RatingScale,
+  SeverityLevel,
   TeacherAppReview,
   TeacherContentReview,
   TeacherReviewerProfile,
@@ -733,10 +736,108 @@ export async function listTeacherValidationRemoteBundle(): Promise<{
     return {
       ok: true,
       authEmail,
-      reviewers: revSnap.docs.map((d) => d.data() as TeacherReviewerProfile),
-      contentReviews: conSnap.docs.map((d) => d.data() as TeacherContentReview),
-      appReviews: appSnap.docs.map((d) => d.data() as TeacherAppReview),
-      issues: issSnap.docs.map((d) => d.data() as TeacherValidationIssue),
+      reviewers: revSnap.docs.map((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        return {
+          reviewerId: String(raw.reviewerId || d.id),
+          realNamePrivate: raw.realNamePrivate ? String(raw.realNamePrivate) : undefined,
+          teachingExperienceYears:
+            typeof raw.teachingExperienceYears === "number"
+              ? raw.teachingExperienceYears
+              : typeof raw.experienceYears === "number"
+              ? raw.experienceYears
+              : undefined,
+          subjectExpertise: String(raw.subjectExpertise || ""),
+          gradesTaught: String(raw.gradesTaught || ""),
+          qualifications: raw.qualifications ? String(raw.qualifications) : undefined,
+          institutionPrivate: raw.institutionPrivate
+            ? String(raw.institutionPrivate)
+            : raw.institution
+            ? String(raw.institution)
+            : undefined,
+          reviewDate: String(raw.reviewDate || ""),
+          consentPrivateRecord: Boolean(raw.consentPrivateRecord ?? true),
+          consentPublicNameAttribution: Boolean(
+            raw.consentPublicNameAttribution ?? raw.consentPublicAttribution ?? false
+          ),
+          createdAt: Number(raw.createdAt || Date.now()),
+        } as TeacherReviewerProfile;
+      }),
+      contentReviews: conSnap.docs.map((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        const ratingsObj =
+          raw.criteriaRatings && typeof raw.criteriaRatings === "object"
+            ? (raw.criteriaRatings as Record<string, unknown>)
+            : {};
+        const fallbackCriteria: CriterionEvaluationEntry[] = Object.entries(ratingsObj).map(
+          ([code, val]) => ({
+            criterionCode: code,
+            rating:
+              typeof val === "number" || val === "N/A"
+                ? (val as RatingScale)
+                : Number(val) >= 1 && Number(val) <= 5
+                ? (Number(val) as 1 | 2 | 3 | 4 | 5)
+                : "N/A",
+            comment: "",
+            suggestedCorrection: "",
+            severity: "None",
+            criterionStatus: "Satisfactory",
+          })
+        );
+        return {
+          reviewId: String(raw.reviewId || d.id),
+          reviewerPseudoId: String(raw.reviewerPseudoId || ""),
+          contentId: String(raw.contentId || ""),
+          subject: String(raw.subject || ""),
+          grade: String(raw.grade || "Class 9-10"),
+          criteria: Array.isArray(raw.criteria) ? raw.criteria : fallbackCriteria,
+          overallSeverity: (raw.overallSeverity as SeverityLevel | "None") || "None",
+          reviewStatus:
+            (raw.reviewStatus as TeacherContentReview["reviewStatus"]) || "Ready Pending Overlap",
+          generalNotes: String(raw.generalNotes || ""),
+          createdAt: Number(raw.createdAt || Date.now()),
+        };
+      }),
+      appReviews: appSnap.docs.map((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        return {
+          reviewId: String(raw.reviewId || d.id),
+          reviewerPseudoId: String(raw.reviewerPseudoId || ""),
+          testedFeatures: Array.isArray(raw.testedFeatures) ? raw.testedFeatures : [],
+          criteria: Array.isArray(raw.criteria) ? raw.criteria : [],
+          overallStatus:
+            raw.overallStatus === "Approved" ? ("Approved" as const) : ("Needs Revision" as const),
+          generalNotes: String(raw.generalNotes || ""),
+          createdAt: Number(raw.createdAt || Date.now()),
+        };
+      }),
+      issues: issSnap.docs.map((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        const ratingNum = Number(raw.originalRating);
+        return {
+          issueId: String(raw.issueId || d.id),
+          sourceType: raw.sourceType === "application" ? "application" : "content",
+          sourceReviewId: String(raw.sourceReviewId || ""),
+          reviewerPseudoId: String(raw.reviewerPseudoId || ""),
+          targetId: String(raw.targetId || ""),
+          criterion: String(raw.criterion || ""),
+          originalRating:
+            raw.originalRating === "N/A"
+              ? "N/A"
+              : Number.isFinite(ratingNum) && ratingNum >= 1 && ratingNum <= 5
+              ? (ratingNum as 1 | 2 | 3 | 4 | 5)
+              : "N/A",
+          originalComment: String(raw.originalComment || ""),
+          severity: (raw.severity as SeverityLevel) || "Medium",
+          suggestedChange: String(raw.suggestedChange || ""),
+          developerAction: String(raw.developerAction || ""),
+          status: (raw.status as TeacherValidationIssue["status"]) || "Submitted",
+          resolutionDate: raw.resolutionDate ? String(raw.resolutionDate) : null,
+          reValidation: (raw.reValidation as TeacherValidationIssue["reValidation"]) ?? null,
+          auditTrail: Array.isArray(raw.auditTrail) ? raw.auditTrail : [],
+          createdAt: Number(raw.createdAt || Date.now()),
+        };
+      }),
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
