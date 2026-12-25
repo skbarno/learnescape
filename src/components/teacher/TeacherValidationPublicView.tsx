@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -21,6 +21,7 @@ import {
   TeacherContentReview,
   TeacherReviewerProfile,
   TeacherValidationIssue,
+  PublicTeacherValidationSummary,
   buildPublicTeacherValidationSummary,
   computeOverlappingAgreement,
   loadTeacherAppReviews,
@@ -33,6 +34,8 @@ import {
   submitTeacherContentReview,
 } from "@/lib/teacher-validation";
 import {
+  fetchPublicTeacherSummaryFromFirestore,
+  updateTeacherIssueInFirestore,
   writeTeacherAppReviewToFirestore,
   writeTeacherContentReviewToFirestore,
   writeTeacherIssueToFirestore,
@@ -86,15 +89,23 @@ export function TeacherValidationPublicView() {
   );
   const [appReviews, setAppReviews] = useState<TeacherAppReview[]>(() => loadTeacherAppReviews());
   const [issues, setIssues] = useState<TeacherValidationIssue[]>(() => loadTeacherIssues());
+  const [remotePublicSummary, setRemotePublicSummary] =
+    useState<PublicTeacherValidationSummary | null>(null);
 
-  const refreshStore = () => {
+  const refreshStore = useCallback(async () => {
     setReviewers(loadTeacherReviewers());
     setContentReviews(loadTeacherContentReviews());
     setAppReviews(loadTeacherAppReviews());
     setIssues(loadTeacherIssues());
-  };
+    const rem = await fetchPublicTeacherSummaryFromFirestore();
+    if (rem) setRemotePublicSummary(rem);
+  }, []);
 
-  const publicSummary = useMemo(
+  useEffect(() => {
+    void refreshStore();
+  }, [refreshStore]);
+
+  const localSummary = useMemo(
     () =>
       buildPublicTeacherValidationSummary({
         reviewers,
@@ -104,6 +115,16 @@ export function TeacherValidationPublicView() {
       }),
     [reviewers, contentReviews, appReviews, issues]
   );
+
+  const publicSummary = useMemo(() => {
+    if (
+      remotePublicSummary &&
+      remotePublicSummary.participatingReviewersCount > localSummary.participatingReviewersCount
+    ) {
+      return remotePublicSummary;
+    }
+    return localSummary;
+  }, [remotePublicSummary, localSummary]);
 
   const overlaps = useMemo(
     () => computeOverlappingAgreement(contentReviews, issues),
@@ -263,7 +284,11 @@ export function TeacherValidationPublicView() {
       toast({ title: "Re-validation blocked", description: res.error, variant: "default" });
       return;
     }
-    refreshStore();
+    setIssues(res.issues);
+    const updatedIssue = res.issues.find((i) => i.issueId === iss.issueId);
+    if (updatedIssue) {
+      void updateTeacherIssueInFirestore(updatedIssue);
+    }
     toast({
       title: passed ? `Verified after correction (${iss.issueId})` : `Returned for revision (${iss.issueId})`,
       variant: "success",

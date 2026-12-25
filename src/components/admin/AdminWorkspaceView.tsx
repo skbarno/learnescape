@@ -55,7 +55,14 @@ import {
   loadTeacherReviewers,
   updateTeacherIssueStatus,
 } from "@/lib/teacher-validation";
-import { publishPublicTeacherSummaryToFirestore } from "@/lib/firebase-client";
+import {
+  listTeacherAppReviewsFromFirestore,
+  listTeacherContentReviewsFromFirestore,
+  listTeacherIssuesFromFirestore,
+  listTeacherReviewersFromFirestore,
+  publishPublicTeacherSummaryToFirestore,
+  updateTeacherIssueInFirestore,
+} from "@/lib/firebase-client";
 import {
   DOCS_DEFAULT_SECTION_ORDER,
   DocsCmsConfig,
@@ -201,11 +208,43 @@ function AdminWorkspaceInner() {
   const [tIssues, setTIssues] = useState<TeacherValidationIssue[]>(() => loadTeacherIssues());
   const [devActions, setDevActions] = useState<Record<string, string>>({});
 
-  const refreshTeacherValidation = () => {
-    setTReviewers(loadTeacherReviewers());
-    setTContentReviews(loadTeacherContentReviews());
-    setTAppReviews(loadTeacherAppReviews());
-    setTIssues(loadTeacherIssues());
+  const refreshTeacherValidation = async () => {
+    const localRev = loadTeacherReviewers();
+    const localCon = loadTeacherContentReviews();
+    const localApp = loadTeacherAppReviews();
+    const localIss = loadTeacherIssues();
+    setTReviewers(localRev);
+    setTContentReviews(localCon);
+    setTAppReviews(localApp);
+    setTIssues(localIss);
+
+    const [remRev, remCon, remApp, remIss] = await Promise.all([
+      listTeacherReviewersFromFirestore(),
+      listTeacherContentReviewsFromFirestore(),
+      listTeacherAppReviewsFromFirestore(),
+      listTeacherIssuesFromFirestore(),
+    ]);
+
+    if (remRev.length) {
+      const m = new Map(localRev.map((x) => [x.reviewerId, x]));
+      for (const r of remRev) m.set(r.reviewerId, r);
+      setTReviewers(Array.from(m.values()));
+    }
+    if (remCon.length) {
+      const m = new Map(localCon.map((x) => [x.reviewId, x]));
+      for (const r of remCon) m.set(r.reviewId, r);
+      setTContentReviews(Array.from(m.values()));
+    }
+    if (remApp.length) {
+      const m = new Map(localApp.map((x) => [x.reviewId, x]));
+      for (const r of remApp) m.set(r.reviewId, r);
+      setTAppReviews(Array.from(m.values()));
+    }
+    if (remIss.length) {
+      const m = new Map(localIss.map((x) => [x.issueId, x]));
+      for (const r of remIss) m.set(r.issueId, r);
+      setTIssues(Array.from(m.values()));
+    }
   };
   const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
@@ -301,6 +340,7 @@ function AdminWorkspaceInner() {
     checkBackendHealth().then((h) => setHealthStatus(h.statusText));
     setDraftQueue(loadDraftQuestionQueue());
     setReportedQueue(loadReportedProblems());
+    void refreshTeacherValidation();
   }, []);
 
   const subjects = getSubjectsForClass(selectedClass);
@@ -1410,7 +1450,7 @@ function AdminWorkspaceInner() {
                                   key={st}
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => {
+                                  onClick={async () => {
                                     const res = updateTeacherIssueStatus({
                                       issueId: iss.issueId,
                                       actor: "admin:contactsandipta@gmail.com",
@@ -1419,6 +1459,10 @@ function AdminWorkspaceInner() {
                                     });
                                     if (res.ok) {
                                       setTIssues(res.issues);
+                                      const changed = res.issues.find((x) => x.issueId === iss.issueId);
+                                      if (changed) {
+                                        await updateTeacherIssueInFirestore(changed);
+                                      }
                                       toast({ title: `${iss.issueId} -> ${st}`, variant: "success" });
                                     }
                                   }}

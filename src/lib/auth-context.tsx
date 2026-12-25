@@ -452,7 +452,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         rankTier: "নবীন অভিযাত্রী",
         unlockedCharacterIds: ["aria-vanguard"],
         equippedCharacterId: "aria-vanguard",
-        hasCompletedOnboarding: false,
+        hasCompletedOnboarding: email === "contactsandipta@gmail.com",
       })
     );
     saveUser(profile);

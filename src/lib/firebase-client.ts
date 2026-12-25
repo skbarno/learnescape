@@ -556,6 +556,7 @@ export async function writeTeacherContentReviewToFirestore(
       subject: review.subject,
       grade: review.grade,
       criteriaRatings: ratingsMap,
+      criteria: review.criteria,
       overallSeverity: review.overallSeverity,
       reviewStatus: review.reviewStatus,
       generalNotes: review.generalNotes,
@@ -582,6 +583,7 @@ export async function writeTeacherAppReviewToFirestore(
       reviewerPseudoId: review.reviewerPseudoId,
       testedFeatures: review.testedFeatures,
       criteriaRatings: ratingsMap,
+      criteria: review.criteria,
       overallStatus: review.overallStatus,
       generalNotes: review.generalNotes,
       createdAt: Math.round(review.createdAt),
@@ -600,19 +602,98 @@ export async function writeTeacherIssueToFirestore(
   try {
     await setDoc(doc(db, "teacher_issues", issue.issueId), {
       issueId: issue.issueId,
+      sourceType: issue.sourceType,
+      sourceReviewId: issue.sourceReviewId,
       reviewerPseudoId: issue.reviewerPseudoId,
       targetId: issue.targetId,
       criterion: issue.criterion,
-      originalRating: String(issue.originalRating),
+      originalRating: issue.originalRating,
       originalComment: issue.originalComment,
       severity: issue.severity,
       suggestedChange: issue.suggestedChange,
+      developerAction: issue.developerAction,
       status: issue.status,
+      resolutionDate: issue.resolutionDate,
+      auditTrail: issue.auditTrail,
       createdAt: Math.round(issue.createdAt),
     });
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function updateTeacherIssueInFirestore(
+  issue: TeacherValidationIssue
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  try {
+    await updateDoc(doc(db, "teacher_issues", issue.issueId), {
+      status: issue.status,
+      developerAction: issue.developerAction,
+      resolutionDate: issue.resolutionDate,
+      reValidation: issue.reValidation,
+      auditTrail: issue.auditTrail,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function listTeacherReviewersFromFirestore(): Promise<TeacherReviewerProfile[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  try {
+    const snap = await getDocs(query(collection(db, "teacher_reviewers"), limit(20)));
+    return snap.docs.map((d) => d.data() as TeacherReviewerProfile);
+  } catch {
+    return [];
+  }
+}
+
+export async function listTeacherContentReviewsFromFirestore(): Promise<TeacherContentReview[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  try {
+    const snap = await getDocs(query(collection(db, "teacher_content_reviews"), limit(100)));
+    return snap.docs.map((d) => d.data() as TeacherContentReview);
+  } catch {
+    return [];
+  }
+}
+
+export async function listTeacherAppReviewsFromFirestore(): Promise<TeacherAppReview[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  try {
+    const snap = await getDocs(query(collection(db, "teacher_app_reviews"), limit(50)));
+    return snap.docs.map((d) => d.data() as TeacherAppReview);
+  } catch {
+    return [];
+  }
+}
+
+export async function listTeacherIssuesFromFirestore(): Promise<TeacherValidationIssue[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  try {
+    const snap = await getDocs(query(collection(db, "teacher_issues"), limit(150)));
+    return snap.docs.map((d) => d.data() as TeacherValidationIssue);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchPublicTeacherSummaryFromFirestore(): Promise<PublicTeacherValidationSummary | null> {
+  const db = getFirebaseDb();
+  if (!db) return null;
+  try {
+    const snap = await getDoc(doc(db, "teacher_validation_public", "summary"));
+    return snap.exists() ? (snap.data() as PublicTeacherValidationSummary) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -625,13 +706,25 @@ export async function publishPublicTeacherSummaryToFirestore(
   try {
     await setDoc(doc(db, "teacher_validation_public", "summary"), {
       updatedAt: Math.round(summary.updatedAt),
+      ownerConfirmedContext: summary.ownerConfirmedContext,
       participatingReviewersCount: summary.participatingReviewersCount,
+      contentReviewersCount: summary.contentReviewersCount,
+      appReviewersCount: summary.appReviewersCount,
+      subjectsReviewed: summary.subjectsReviewed.slice(0, 20),
       contentItemsReviewedCount: summary.contentItemsReviewedCount,
+      contentReviewsSubmittedCount: summary.contentReviewsSubmittedCount,
+      appReviewsSubmittedCount: summary.appReviewsSubmittedCount,
+      appFeaturesTestedCount: summary.appFeaturesTestedCount,
       issuesIdentifiedCount: summary.issuesIdentifiedCount,
       issuesResolvedCount: summary.issuesResolvedCount,
+      awaitingRevalidationCount: summary.awaitingRevalidationCount,
       verifiedAfterCorrectionCount: summary.verifiedAfterCorrectionCount,
       criticalOpenCount: summary.criticalOpenCount,
       overlappingItemsCount: summary.overlappingItemsCount,
+      overallOverlapExactAgreementPct: summary.overallOverlapExactAgreementPct,
+      overallOverlapWithinOnePct: summary.overallOverlapWithinOnePct,
+      approvedNamedEndorsements: summary.approvedNamedEndorsements.slice(0, 10),
+      limitationsNote: summary.limitationsNote,
     });
     return true;
   } catch {

@@ -156,6 +156,10 @@ export function LoginView() {
                     );
                     return;
                   }
+                  if (res.user.role === "admin") {
+                    router.push("/admin");
+                    return;
+                  }
                   router.push(res.user.hasCompletedOnboarding ? "/app" : "/onboarding");
                 }}
               >
