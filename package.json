@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "eval": "node scripts/run-eval.mjs",
+    "eval:comparative": "node scripts/eval-comparative.mjs",
     "test:aibc": "node scripts/run-aibc-suite.mjs",
     "test:math": "node scripts/test-math-sanitizer.mjs",
     "test:e2e": "node scripts/run-e2e.mjs"

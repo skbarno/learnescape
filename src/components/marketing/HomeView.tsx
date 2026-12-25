@@ -106,22 +106,22 @@ export function HomeView() {
 
   const realStats = [
     {
-      num: 12,
+      num: 4,
       suffix: "",
-      titleBn: "১ম - ১২শ শ্রেণির বিষয় কাঠামো",
-      titleEn: "Grades 1-12 Curriculum Structure",
+      titleBn: "টি ফ্ল্যাগশিপ ৩ডি অধ্যায় (৯ম-১০ম শ্রেণি)",
+      titleEn: "Flagship 3D Chapters (Grades 9-10)",
+    },
+    {
+      num: 1366,
+      suffix: "+",
+      titleBn: "পাঠ্যবইয়ের পৃষ্ঠা ও রেফারেন্স অংশ (RAG)",
+      titleEn: "Indexed Physics Textbook Passages",
     },
     {
       num: 6,
       suffix: "",
       titleBn: "ধরনের প্রশ্ন, যন্ত্র ও খাতা মূল্যায়ন",
       titleEn: "Task & Handwriting Modes",
-    },
-    {
-      num: 3,
-      suffix: "",
-      titleBn: "উপায়ে নিজস্ব বই বা PDF থেকে গেম",
-      titleEn: "Ways to Create Any 3D Game",
     },
     {
       num: 7,
@@ -135,32 +135,32 @@ export function HomeView() {
     {
       titleBn: "১ম - ৫ম শ্রেণি (প্রাথমিক)",
       titleEn: "Class 1 - 5 (Primary)",
-      statusBn: "বাংলা, ইংরেজি, গণিত ও বিজ্ঞান · পাঠ্যক্রম ও আপলোড",
-      statusEn: "Primary Subjects & Custom Uploads",
+      statusBn: "নিজস্ব বই/নোট আপলোড · প্রি-লোড যুক্ত হচ্ছে",
+      statusEn: "Custom Upload Ready · Built-in Index Pending",
       ready: false,
       href: "/signup",
     },
     {
       titleBn: "৬ষ্ঠ - ৮ম শ্রেণি (মাধ্যমিক)",
       titleEn: "Class 6 - 8 (Junior High)",
-      statusBn: "সকল বিষয় · অধ্যায়ভিত্তিক ৩ডি মিশন",
-      statusEn: "All Junior Subjects & 3D Missions",
+      statusBn: "নিজস্ব PDF আপলোড · প্রি-লোড যুক্ত হচ্ছে",
+      statusEn: "Custom PDF Ready · Built-in Index Pending",
       ready: false,
       href: "/signup",
     },
     {
-      titleBn: "৯ম - ১০ম শ্রেণি (এসএসসি)",
-      titleEn: "Class 9 - 10 (SSC)",
-      statusBn: "সকল বিষয় · লাইভ ৩ডি ল্যাব নমুনা সক্রিয়",
-      statusEn: "SSC Subjects · Live 3D Sample Ready",
+      titleBn: "৯ম - ১০ম শ্রেণি (এসএসসি ফ্ল্যাগশিপ)",
+      titleEn: "Class 9 - 10 (SSC Flagship)",
+      statusBn: "৪টি ৩ডি অধ্যায় + ১৩-অধ্যায় পদার্থবিজ্ঞান RAG লাইভ",
+      statusEn: "4 Flagship 3D Ch. + 13-Ch Physics RAG Live",
       ready: true,
       href: "/app/escape/phy-c9-ch01",
     },
     {
       titleBn: "১১শ - ১২শ ও যেকোনো বিষয় (অন্যান্য)",
-      titleEn: "Class 11-12 & Any World Topic",
-      statusBn: "এইচএসসি, ভর্তি প্রস্তুতি ও যেকোনো বই বা PDF",
-      statusEn: "HSC, Admission, Exams & Any Uploaded Book",
+      titleEn: "Class 11-12 & Any Uploaded Book",
+      statusBn: "নিজস্ব PDF বা নোট থেকে তাৎক্ষণিক ৩ডি গেম",
+      statusEn: "Instant 3D Game From Uploaded PDFs & Notes",
       ready: true,
       href: "/signup",
     },
@@ -184,9 +184,9 @@ export function HomeView() {
       ? [
           {
             id: "faq-1",
-            question: "Learnescape-এ যেকোনো পড়াশোনা কীভাবে গেমের মতো হয়?",
+            question: "Learnescape-এ পড়াশোনা কীভাবে গেমের মতো হয়?",
             answer:
-              "ক্লাস ১ থেকে ১২ এর সব পাঠ্যক্রম কিংবা আপনার নিজের আপলোড করা পৃথিবীর যেকোনো বই ও নোট স্বয়ংক্রিয়ভাবে ৩ডি এস্কেপ লেভেলে রূপ নেয়। কক্ষে ঘুরে প্রশ্ন ও হাতে-কলমে ধাঁধা সমাধান করে কোড জোগাড় করলে মূল দরজা খুলে যায়।",
+              "৯ম-১০ম শ্রেণির ৪টি ফ্ল্যাগশিপ বিজ্ঞান অধ্যায় (পদার্থবিজ্ঞান অধ্যায় ১, ২, ৪ এবং রসায়ন অধ্যায় ৫) ও পুরো ১৩-অধ্যায় পদার্থবিজ্ঞান ইনডেক্স আগে থেকে যুক্ত আছে; আর ক্লাস ১-১২ বা যেকোনো নিজের বই/PDF আপলোড করলে তাও ৩ডি এস্কেপ লেভেলে রূপ নেয়।",
           },
           {
             id: "faq-2",
@@ -212,7 +212,7 @@ export function HomeView() {
             id: "faq-1",
             question: "How does Learnescape turn any chapter into a game?",
             answer:
-              "School chapters from Class 1-12 or any uploaded book, PDF, or study notes transform into a 3D lab where solving interactive tasks and tools unlocks the exit door.",
+              "Four flagship Grade 9-10 STEM chapters (Physics Ch. 1, 2, 4 & Chemistry Ch. 5) plus a full 13-chapter Physics textbook RAG index are pre-loaded; students in Grades 1-12 or exam tracks can also upload any PDF or notes to auto-generate a playable 3D escape lab.",
           },
           {
             id: "faq-2",

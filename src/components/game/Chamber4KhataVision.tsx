@@ -41,8 +41,67 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
   const [mathCheck, setMathCheck] = useState<MathCheckResult | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [result, setResult] = useState<KhataEvaluationResult | null>(null);
+  const [confidenceInfo, setConfidenceInfo] = useState<{
+    confidencePct: number;
+    needsTeacherReview: boolean;
+    qualityNote: string;
+  } | null>(null);
 
   const [engineLabel, setEngineLabel] = useState<string>("Local Rubric Verifier");
+
+  const inspectImagePreprocessing = async (dataUrl: string): Promise<{
+    usable: boolean;
+    width: number;
+    height: number;
+    contrastSpread: number;
+    note: string;
+  }> => {
+    if (dataUrl.startsWith("data:image/svg")) {
+      return { usable: true, width: 540, height: 220, contrastSpread: 90, note: "Synthetic SVG demo plate" };
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          const w = Math.min(160, Math.max(1, img.width));
+          const h = Math.min(160, Math.max(1, img.height));
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve({ usable: true, width: img.width, height: img.height, contrastSpread: 40, note: "Image loaded" });
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          const pixels = ctx.getImageData(0, 0, w, h).data;
+          let minL = 255;
+          let maxL = 0;
+          for (let i = 0; i < pixels.length; i += 16) {
+            const lum = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+            if (lum < minL) minL = lum;
+            if (lum > maxL) maxL = lum;
+          }
+          const contrastSpread = Math.round(maxL - minL);
+          const usable = img.width >= 120 && img.height >= 80 && contrastSpread >= 15;
+          resolve({
+            usable,
+            width: img.width,
+            height: img.height,
+            contrastSpread,
+            note: usable
+              ? `${img.width}x${img.height}px, contrast spread ${contrastSpread}/255`
+              : `Low clarity or blank frame (${img.width}x${img.height}px, contrast ${contrastSpread})`,
+          });
+        } catch {
+          resolve({ usable: true, width: img.width, height: img.height, contrastSpread: 40, note: "Image inspected" });
+        }
+      };
+      img.onerror = () =>
+        resolve({ usable: false, width: 0, height: 0, contrastSpread: 0, note: "Unreadable image file" });
+      img.src = dataUrl;
+    });
+  };
 
   // Local offline SVG notebook draft for testing without external network calls
   const sampleKhataImage =
@@ -72,6 +131,27 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
     if (!imagePreview) return;
     setIsScanning(true);
     setResult(null);
+    setConfidenceInfo(null);
+
+    const prep = await inspectImagePreprocessing(imagePreview);
+    if (!prep.usable) {
+      setConfidenceInfo({
+        confidencePct: 18,
+        needsTeacherReview: true,
+        qualityNote: prep.note,
+      });
+      setEngineLabel("Image Preprocessing Gate");
+      setResult({
+        verified: false,
+        confidence: 18,
+        detectedSteps: [],
+        missingElements: [prep.note],
+        feedbackEn: `Image rejected before grading: ${prep.note}. Please recapture with clearer handwriting & lighting.`,
+        feedbackBn: `ছবিটি স্পষ্ট নয় (${prep.note})। অনুগ্রহ করে ভালো আলোতে পরিষ্কার ছবি তুলে আবার চেষ্টা করো।`,
+      });
+      setIsScanning(false);
+      return;
+    }
 
     const serverRes = await requestServerVisionGrade({
       stepsText: finalExpression.trim()
@@ -89,17 +169,26 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
         : "Local Step-Rubric Fallback"
     );
 
-    // Deterministic mathjs check if the student typed a final algebraic or numeric answer
+    let localMath: MathCheckResult | null = null;
     if (finalExpression.trim() && data.expectedFinalExpression) {
-      setMathCheck(verifyDeterministicMathAnswer(finalExpression, data.expectedFinalExpression));
+      localMath = verifyDeterministicMathAnswer(finalExpression, data.expectedFinalExpression);
+      setMathCheck(localMath);
     } else {
       setMathCheck(null);
     }
 
+    const hasUncertainty =
+      (localMath !== null && !localMath.matched) || serverRes.mode !== "server";
+    setConfidenceInfo({
+      confidencePct: localMath?.matched ? 96 : serverRes.mode === "server" ? 82 : 62,
+      needsTeacherReview: hasUncertainty,
+      qualityNote: prep.note,
+    });
+
     setResult(evalResult);
     setIsScanning(false);
 
-    if (evalResult.verified) {
+    if (evalResult.verified && (!localMath || localMath.matched)) {
       setTimeout(() => {
         onComplete();
       }, 1500);
@@ -247,6 +336,19 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
           <p className="text-xs mb-3 leading-relaxed">
             <MathText text={language === "bn" ? result.feedbackBn : result.feedbackEn} />
           </p>
+
+          {confidenceInfo && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-3 py-1.5 text-[11px]">
+              <span className="font-mono">
+                Confidence: {confidenceInfo.confidencePct}% · {confidenceInfo.qualityNote}
+              </span>
+              {confidenceInfo.needsTeacherReview && (
+                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                  {language === "bn" ? "শিক্ষকের যাচাইয়ের জন্য চিহ্নিত" : "Flagged for teacher review"}
+                </span>
+              )}
+            </div>
+          )}
 
           {mathCheck && (
             <div className="mb-3 p-2.5 rounded-lg bg-black/5 dark:bg-white/5 text-xs flex items-center gap-2">

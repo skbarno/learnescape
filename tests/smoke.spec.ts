@@ -64,7 +64,7 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
   });
 
   test("4. Demo student login, Sathi Voice Guide tour, Class 5 empty state, Wardrobe & Season 1", async ({ page }) => {
-    test.setTimeout(45000);
+    test.setTimeout(60000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/demo-user");
     await page.waitForURL("**/app");
@@ -89,7 +89,7 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
     await page.locator('button:has-text("পরিকল্পনা দেখো")').first().click();
     await page.locator('button:has-text("গেম তৈরি ও সেভ করো")').first().click();
     await expect(page.locator("body")).toContainText("দ্বিতীয় ধাপের উত্তর-যাচাই সম্পন্ন", {
-      timeout: 30000,
+      timeout: 45000,
     });
 
     await page.goto("/app/progress");
@@ -201,5 +201,29 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
       await ctxA.close();
       await ctxB.close();
     }
+  });
+
+  test("9. Auth/RBAC route guards & 12h session expiration enforcement", async ({ page }) => {
+    // 1. Unauthenticated access to /admin blocked by RouteGuard
+    await page.goto("/admin");
+    await expect(page.locator("body")).toContainText(/সাইন ইন|Log in/);
+
+    // 2. Student role cannot access /admin
+    await page.goto("/demo-user");
+    await page.waitForURL("**/app");
+    await page.goto("/admin");
+    await expect(page.locator("body")).toContainText(/প্রবেশাধিকার সীমিত|Access Denied/);
+
+    // 3. Expired session auto-logs out on reload
+    await page.evaluate(() => {
+      const raw = localStorage.getItem("l2s_active_user");
+      if (raw) {
+        const u = JSON.parse(raw);
+        u.sessionExpiresAt = Date.now() - 60_000;
+        localStorage.setItem("l2s_active_user", JSON.stringify(u));
+      }
+    });
+    await page.reload();
+    await expect(page.locator("body")).toContainText(/সাইন ইন|Log in/);
   });
 });

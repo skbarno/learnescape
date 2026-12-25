@@ -341,6 +341,13 @@ function AdminWorkspaceInner() {
         }
       />
 
+      {/* Client Demo Governance Banner */}
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong>Client Demo Governance Mode:</strong> This static-export admin workspace uses browser session state and is <strong>not server-authoritative</strong> until Firebase Console Auth &amp; Custom Admin Claims are enabled (see /security).
+        </span>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label="RAG Indexed Chunks"
@@ -777,8 +784,11 @@ function AdminWorkspaceInner() {
                   Simulated benchmark (30 deterministic learners, labeled non-real): Adaptive gain {sim.adaptivePolicy.avgNormalizedGainG} vs Fixed {sim.fixedBaselinePolicy.avgNormalizedGainG}.
                 </p>
                 <p className="text-muted-foreground">
-                  Assets: 3 Mixamo GLB characters, 1 CC0 HDRI studio map, 5 MCP packages under mcp/.
+                  Assets: 3 friendly GLB characters (Explorer Diya, Scientist Arin, Scholar Tasnim), 1 CC0 HDRI studio map, 5 MCP packages under mcp/.
                 </p>
+                <div className="pt-2 border-t border-border/60 font-mono text-[11px] text-foreground">
+                  Unit Economics Check: Deterministic 4-quadrant adaptive turns = $0 LLM cost | Edge RAG &lt; 30ms | B2C ~199 BDT / B2B ~60 BDT (Modeled Assumptions)
+                </div>
               </CardContent>
             </Card>
           </div>

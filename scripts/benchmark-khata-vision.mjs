@@ -92,13 +92,52 @@ async function main() {
   await ensureSamplePlates();
   const { verifyDeterministicMathAnswer } = loadMathChecker();
 
+  const computeConfusionMetrics = (pairs) => {
+    let tp = 0, fp = 0, tn = 0, fn = 0;
+    for (const p of pairs) {
+      if (p.predicted && p.actual) tp++;
+      else if (p.predicted && !p.actual) fp++;
+      else if (!p.predicted && !p.actual) tn++;
+      else fn++;
+    }
+    const total = Math.max(1, tp + fp + tn + fn);
+    const precision = tp + fp > 0 ? Math.round((tp / (tp + fp)) * 1000) / 10 : 100;
+    const recall = tp + fn > 0 ? Math.round((tp / (tp + fn)) * 1000) / 10 : 100;
+    const far = fp + tn > 0 ? Math.round((fp / (fp + tn)) * 1000) / 10 : 0;
+    const frr = tp + fn > 0 ? Math.round((fn / (tp + fn)) * 1000) / 10 : 0;
+    return {
+      total: tp + fp + tn + fn,
+      confusionMatrix: { tp, fp, tn, fn },
+      exactMatchAccuracyPct: Math.round(((tp + tn) / total) * 1000) / 10,
+      precisionPct: precision,
+      recallPct: recall,
+      falseAcceptanceRatePct: far,
+      falseRejectionRatePct: frr,
+    };
+  };
+
   let detPassed = 0;
   const detRows = SAMPLES.map((s) => {
     const chk = verifyDeterministicMathAnswer(s.finalInput, s.expectedExpr);
     const agreed = chk.matched === s.expectedCorrect;
     if (agreed) detPassed++;
-    return { ...s, agreed, detail: chk.detailEn };
+    return { ...s, agreed, predictedValid: chk.matched, detail: chk.detailEn };
   });
+
+  const detMetrics = computeConfusionMetrics(
+    detRows.map((d) => ({ predicted: d.predictedValid, actual: d.expectedCorrect }))
+  );
+
+  const classifyWorkerProseVerdict = (text) => {
+    const t = String(text || "").replace(/কোনো\s+ভুল\s+নেই|ভুল\s+নেই|no\s+errors?/gi, "");
+    const firstSentence = t.split(/[।\.\n]/)[0] || t;
+    if (/সম্পূর্ণ(?:\s*রূপে)?\s*সঠিক|সঠিক\s*ও\s*নির্ভুল|সঠিক\s+হয়েছে/i.test(firstSentence)) {
+      return true;
+    }
+    if (/ভুল|অসঙ্গতি|error|incorrect|wrong|missing|ব্যর্থ/i.test(t)) return false;
+    if (/সঠিক|correct/i.test(t)) return true;
+    return null;
+  };
 
   const runWorker = process.argv.includes("--worker");
   const workerResults = [];
@@ -112,26 +151,36 @@ async function main() {
       const item = SAMPLES.find((s) => s.id === id);
       const b64 = fs.readFileSync(path.join(SAMPLES_DIR, `${id}.png`)).toString("base64");
       const t0 = Date.now();
-      const res = await fetch(`${WORKER_URL}/vision-grade`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Learnescape-User": "aibc-khata-bench",
-        },
-        signal: AbortSignal.timeout(18000),
-        body: JSON.stringify({
-          problemTitle: `${item.topic}: ${item.desc.replace("(sign error)", "").trim()}`,
-          stepsText: item.lines,
-          imageBase64: `data:image/png;base64,${b64}`,
-        }),
-      });
+      let resStatus = 0;
+      let json = {};
+      try {
+        const res = await fetch(`${WORKER_URL}/vision-grade`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Learnescape-User": "aibc-khata-bench",
+          },
+          signal: AbortSignal.timeout(25000),
+          body: JSON.stringify({
+            problemTitle: `${item.topic}: ${item.desc.replace("(sign error)", "").trim()}`,
+            stepsText: item.lines,
+            imageBase64: `data:image/png;base64,${b64}`,
+          }),
+        });
+        resStatus = res.status;
+        json = await res.json().catch(() => ({}));
+      } catch (err) {
+        resStatus = 408;
+        json = { error: String(err) };
+      }
       const ms = Date.now() - t0;
-      const json = await res.json().catch(() => ({}));
+      const predictedValid = resStatus === 200 ? classifyWorkerProseVerdict(json.feedback) : null;
       workerResults.push({
         id,
         topic: item.topic,
         expectedCorrect: item.expectedCorrect,
-        status: res.status,
+        predictedValid,
+        status: resStatus,
         ms,
         model: json.model || "n/a",
         feedbackSnippet: String(json.feedback || json.error || "").slice(0, 120),
@@ -140,13 +189,28 @@ async function main() {
     }
   }
 
+  const workerEvaluable = workerResults.filter((w) => typeof w.predictedValid === "boolean");
+  const workerMetrics = workerResults.length
+    ? {
+        ...computeConfusionMetrics(
+          workerEvaluable.map((w) => ({ predicted: w.predictedValid, actual: w.expectedCorrect }))
+        ),
+        uncertainOrUnparsedCount: workerResults.length - workerEvaluable.length,
+        avgLatencyMs: Math.round(
+          workerResults.reduce((s, r) => s + r.ms, 0) / Math.max(1, workerResults.length)
+        ),
+      }
+    : null;
+
   console.log(
     JSON.stringify(
       {
         status: detPassed === SAMPLES.length ? "KHATA_BENCHMARK_PASS" : "KHATA_BENCHMARK_WARN",
         totalPlates: SAMPLES.length,
         deterministicAgreement: `${detPassed}/${SAMPLES.length}`,
+        deterministicMetrics: detMetrics,
         workerProbeCount: workerResults.length,
+        workerMetrics,
         workerResults,
         details: detRows.map((d) => ({
           id: d.id,

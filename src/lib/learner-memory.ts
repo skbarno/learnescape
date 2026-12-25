@@ -18,6 +18,8 @@ export interface TopicMemoryState {
   avgLatencyMs: number;
   preScorePct: number | null;
   postScorePct: number | null;
+  retentionScorePct?: number | null;
+  retentionTestedAt?: number | null;
   normalizedGain: number | null;
   timeOnTaskSec: number;
   hintsUsed: number;
@@ -35,6 +37,8 @@ export interface EpisodicAttempt {
   quadrant: AdaptationQuadrant;
   misconceptionTag: string | null;
   whyThisQuestion: string;
+  selectedAnswerIndex?: number;
+  expectedAnswerIndex?: number;
 }
 
 export interface AgentTraceStep {
@@ -94,6 +98,8 @@ export function buildEmptyTopicStates(): Record<string, TopicMemoryState> {
       avgLatencyMs: 0,
       preScorePct: null,
       postScorePct: null,
+      retentionScorePct: null,
+      retentionTestedAt: null,
       normalizedGain: null,
       timeOnTaskSec: 0,
       hintsUsed: 0,
@@ -227,6 +233,9 @@ export function saveLearnerMemory(memory: LearnerMemory) {
       const postVals = Object.values(memory.topicStates)
         .map((t) => t.postScorePct)
         .filter((v): v is number => v !== null);
+      const retVals = Object.values(memory.topicStates)
+        .map((t) => t.retentionScorePct ?? null)
+        .filter((v): v is number => v !== null);
 
       const avgPre = preVals.length
         ? Math.round(preVals.reduce((s, v) => s + v, 0) / preVals.length)
@@ -234,14 +243,19 @@ export function saveLearnerMemory(memory: LearnerMemory) {
       const avgPost = postVals.length
         ? Math.round(postVals.reduce((s, v) => s + v, 0) / postVals.length)
         : null;
+      const avgRet = retVals.length
+        ? Math.round(retVals.reduce((s, v) => s + v, 0) / retVals.length)
+        : null;
 
       map[memory.learnerId] = {
         learnerId: memory.learnerId,
+        pseudonymId: `anon_${memory.handle.slice(0, 4)}_${memory.learnerId.slice(-4)}`,
         handle: memory.handle,
         grade: memory.grade,
         cohortCode: memory.cohortCode,
         avgPrePct: avgPre,
         avgPostPct: avgPost,
+        avgRetentionPct: avgRet,
         normalizedGainG: computeNormalizedGain(avgPre, avgPost),
         totalAttempts: memory.episodicHistory.length,
         avgLatencyMs: Math.round(
@@ -252,6 +266,7 @@ export function saveLearnerMemory(memory: LearnerMemory) {
           (s, t) => s + t.misconceptionTags.length,
           0
         ),
+        teacherVerified: Boolean(memory.teacherOverride),
         updatedAt: Date.now(),
       };
       localStorage.setItem(COHORT_RECORDS_KEY, JSON.stringify(map));
@@ -268,16 +283,78 @@ export function deleteLearnerMemory(isSynthetic: boolean): LearnerMemory {
 
 export interface PilotCohortRow {
   learnerId: string;
+  pseudonymId?: string;
   handle: string;
   grade: string;
   cohortCode: string;
   avgPrePct: number | null;
   avgPostPct: number | null;
+  avgRetentionPct?: number | null;
   normalizedGainG: number | null;
   totalAttempts: number;
   avgLatencyMs: number;
   misconceptionCount: number;
+  teacherVerified?: boolean;
   updatedAt: number;
+}
+
+export interface PilotCohortSummary {
+  cohortCode: string;
+  totalEnrolled: number;
+  completedPrePostCount: number;
+  attritionPreOnlyCount: number;
+  attritionRatePct: number;
+  avgNormalizedGainG: number | null;
+  avgRetentionPct: number | null;
+  teacherVerifiedCount: number;
+}
+
+export function summarizePilotCohort(rows: PilotCohortRow[], cohortCode = "ALL"): PilotCohortSummary {
+  const completed = rows.filter((r) => r.avgPrePct !== null && r.avgPostPct !== null);
+  const preOnly = rows.filter((r) => r.avgPrePct !== null && r.avgPostPct === null);
+  const gains = completed
+    .map((r) => r.normalizedGainG)
+    .filter((g): g is number => g !== null);
+  const rets = rows
+    .map((r) => r.avgRetentionPct ?? null)
+    .filter((v): v is number => v !== null);
+
+  return {
+    cohortCode,
+    totalEnrolled: rows.length,
+    completedPrePostCount: completed.length,
+    attritionPreOnlyCount: preOnly.length,
+    attritionRatePct: rows.length ? Math.round((preOnly.length / rows.length) * 100) : 0,
+    avgNormalizedGainG: gains.length
+      ? Number((gains.reduce((s, v) => s + v, 0) / gains.length).toFixed(3))
+      : null,
+    avgRetentionPct: rets.length
+      ? Math.round(rets.reduce((s, v) => s + v, 0) / rets.length)
+      : null,
+    teacherVerifiedCount: rows.filter((r) => r.teacherVerified).length,
+  };
+}
+
+export function recordDelayedRetentionScore(
+  memory: LearnerMemory,
+  topicId: string,
+  retentionPct: number
+): LearnerMemory {
+  const prev = memory.topicStates[topicId] || buildEmptyTopicStates()[topicId];
+  if (!prev) return memory;
+  const next: LearnerMemory = {
+    ...memory,
+    topicStates: {
+      ...memory.topicStates,
+      [topicId]: {
+        ...prev,
+        retentionScorePct: Math.max(0, Math.min(100, Math.round(retentionPct))),
+        retentionTestedAt: Date.now(),
+      },
+    },
+  };
+  saveLearnerMemory(next);
+  return next;
 }
 
 export function loadRealPilotCohortRecords(cohortCode?: string): PilotCohortRow[] {

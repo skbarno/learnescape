@@ -29,6 +29,7 @@ export interface UserProfile {
   email?: string;
   isUnder13?: boolean;
   parentalConsentAccepted?: boolean;
+  sessionExpiresAt?: number;
   preferredLanguage?: "en" | "bn";
   hasCompletedOnboarding?: boolean;
   friendsCount?: number;
@@ -107,6 +108,7 @@ interface AuthContextType {
   buyCharacter: (characterId: string, price: number) => boolean;
   equipCharacter: (characterId: string) => void;
   isSuperAdmin: boolean;
+  isServerAuthorizedAdmin: boolean;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -125,6 +127,7 @@ const AuthContext = createContext<AuthContextType>({
   buyCharacter: () => false,
   equipCharacter: () => {},
   isSuperAdmin: false,
+  isServerAuthorizedAdmin: false,
 });
 
 function deriveSaltedCredentialDigest(salt: string, password: string): string {
@@ -255,7 +258,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const saved = localStorage.getItem("l2s_active_user");
     if (saved) {
       try {
-        setUser(normalizeUser(JSON.parse(saved)));
+        const parsed = JSON.parse(saved) as Partial<UserProfile>;
+        if (typeof parsed.sessionExpiresAt === "number" && Date.now() > parsed.sessionExpiresAt) {
+          localStorage.removeItem("l2s_active_user");
+          setUser(null);
+        } else {
+          setUser(normalizeUser(parsed));
+        }
       } catch {
         localStorage.removeItem("l2s_active_user");
         setUser(null);
@@ -267,7 +276,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const saveUser = useCallback((u: UserProfile | null) => {
-    const finalUser = u ? normalizeUser(u) : null;
+    const finalUser = u
+      ? normalizeUser({
+          ...u,
+          sessionExpiresAt: u.sessionExpiresAt ?? Date.now() + 12 * 3600 * 1000,
+        })
+      : null;
     setUser(finalUser);
     if (finalUser) {
       localStorage.setItem("l2s_active_user", JSON.stringify(finalUser));
@@ -550,6 +564,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const isSuperAdmin = user?.email === "contactsandipta@gmail.com" || user?.role === "admin";
+  // Static export uses browser session state until Firebase Console OAuth + server custom claims are bound.
+  const isServerAuthorizedAdmin = false;
 
   return (
     <AuthContext.Provider
@@ -569,6 +585,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         buyCharacter,
         equipCharacter,
         isSuperAdmin,
+        isServerAuthorizedAdmin,
       }}
     >
       {children}
