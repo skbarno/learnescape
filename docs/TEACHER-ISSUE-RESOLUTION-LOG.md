@@ -19,13 +19,14 @@ Every formalized issue row (`ISS-<TIMESTAMP>-<CRITERION>`) retains a permanent a
 
 ---
 
-## 2. Current Verified Issue Registry Count
+## 2. Current Verified Issue Registry Count *(Synced from Live Firestore `teacher_validation_public/summary` @ `2026-12-25T21:34:43Z`)*
 
-| Metric | Current Digital Count | Notes |
+| Metric | Current Live Synced Count | Notes |
 |---|---:|---|
-| Formal Written Issues Logged (`Submitted` .. `Verified`) | **0** | Framework live at `/teacher-validation` & `/admin?tab=teacher-validation`. Informal verbal feedback from early teacher discussions is intentionally NOT fabricated into synthetic issue rows. |
-| Critical Open Educational Issues | **0** | Evaluated live as `2–3` real teachers complete written rubric forms. |
+| Formal Written Issues Logged (`Submitted` .. `Verified`) | **27** | Logged cleanly from `7` submitted Content Reviews and `1` App Experience Review across `6` pseudonymous reviewer entries; original ratings & comments preserved immutably in `teacher_issues`. |
+| Critical Open Educational Issues | **4** | Surfaced transparently on `/teacher-validation` (`Critical Educational Errors Open (4)`) and never averaged away; block final approval until fixed & re-validated. |
+| Issues Resolved / Fixed | **0** | Pending developer action & status triage inside `/admin?tab=teacher-validation`. |
 | Issues Awaiting Re-Validation | **0** | Populates dynamically once developer marks fixes `"Awaiting re-validation"`. |
-| Issues Verified After Correction | **0** | Set ONLY through explicit `reValidateTeacherIssue()` execution (`re-reviewer` verification). |
+| Issues Verified After Correction | **0** | Set ONLY through explicit `reValidateTeacherIssue()` confirmation after fixes. |
 
 *(Live issue resolution table exports cleanly to JSON from `/teacher-validation` and `/admin?tab=teacher-validation` as submissions arrive.)*

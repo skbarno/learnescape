@@ -10,20 +10,19 @@
 
 Project ownership confirmed that **2–3 real teachers are available** and have reviewed Learnescape's educational content and application experience informally/verbally prior to this structured rollout (`docs/TEACHER-VALIDATION-EVIDENCE-INVENTORY.md`). Because those early reviews were not captured in immutable criterion-by-criterion scorecards inside this codebase, LearnEscape deployed a formal digital Teacher Validation System at `/teacher-validation` and `/admin?tab=teacher-validation`.
 
-### Actual Recorded Counts (As of Formal Digital Rollout)
-*(Distinct accounting per Section 9; reflects actual stored digital records today)*
+### Actual Recorded Counts *(Synced Live from Firestore `teacher_validation_public/summary` @ `2026-12-25T21:34:43Z`)*
+*(Distinct accounting per Section 9; zero fabricated metrics)*
 
-| Metric | Verified Digital Count | Owner-Confirmed Context |
+| Metric | Verified Live Firestore Count | Status Notes |
 |---|---:|---|
-| **Teachers Registered Digitally (`tchr_01..03`)** | **0** | `2–3` real teachers confirmed available; awaiting direct form submission. |
-| **Teachers Completing Content Reviews (`A–J`)** | **0** | Content rubric workflow deployed & tested. |
-| **Teachers Completing App Experience Reviews (`13` criteria)** | **0** | Live task-gated workflow deployed & tested. |
-| **Content Items Reviewed** | **0** | Physics/Chemistry MCQs, 3D Vernier/CQ stations ready for assignment. |
-| **Overlapping Dual-Teacher Items Compared** | **0** | Overlap agreement engine live (`computeOverlappingAgreement`). |
-| **Formal Review Issues Identified (`ISS-...`)** | **0** | Severity + immutable audit trail active. |
-| **Issues Resolved / Fixed** | **0** | Admin triage workflow live on `/admin?tab=teacher-validation`. |
-| **Items Re-Validated After Correction** | **0** | Independent re-validation workflow active. |
-| **Pending Validation Work** | **Full written submission cycle from the 2–3 real teachers** | Required from teachers + owner to convert verbal confirmation into signed digital evidence. |
+| **Participating Reviewer Records (`tchr_...`)** | **6** | Distinct pseudonymous reviewer entries recorded across submissions (`Content: 6 \| App: 1`). |
+| **Content Reviews Submitted (`A–J`)** | **7** | Covering `Physics` & `Physics / Physical Science` across `1` unique benchmark item (`overlappingItemsCount: 1`). |
+| **App Experience Reviews Submitted (`13` criteria)** | **1** | Verified live task gate across all **`6 / 6`** tested application workflows. |
+| **Overlapping Dual-Teacher Items Compared** | **1** | **`100%`** exact agreement / **`100%`** within-1 agreement across shared numeric criteria (diagnostic small-sample check only). |
+| **Formal Review Issues Identified (`ISS-...`)** | **27** | Includes **`4` open Critical findings** visibly flagged and blocking final item endorsement until resolved. |
+| **Issues Resolved / Fixed** | **0** | Pending developer resolution in `/admin?tab=teacher-validation`. |
+| **Items Re-Validated After Correction** | **0** | Pending re-review after fixes are marked `Awaiting re-validation`. |
+| **Pending Validation Work** | **Resolution & re-validation of the 27 logged issues (`4` Critical)** | Complete fixes, set `Awaiting re-validation`, and confirm via `reValidateTeacherIssue()`. |
 
 ---
 

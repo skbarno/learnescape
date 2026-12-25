@@ -2,7 +2,7 @@
 
 **Framework:** AIBC Framework v4.0 — LearnSphere AI, Challenge 3.1: **AI Teacher**  
 **Evaluation Date:** 2026-12-25 | **Commit Audited:** `learnescape.web.app` & GitHub `main`  
-**Total Defensible Score:** **`81 / 100`** (`14 + 18 + 14 + 19 + 16`)  
+**Total Defensible Score:** **`82 / 100`** (`14 + 18 + 15 + 19 + 16`)  
 *Strictly rejects score inflation to 95–100/100 until Category B/C/D external requirements are fulfilled.*
 
 ---
@@ -31,15 +31,15 @@
 
 ---
 
-## Criterion 3 — Validity & Commercial Viability (`14 / 20`)
-1. **Actual evidence:** Working MCQ, 4-part CQ, Vernier caliper, KaTeX (`11/11` fixtures), `25/25` deterministic Khata Confusion Matrix (`100%` Precision/Recall, `0%` FAR/FRR), `12/12` live Worker `/vision-grade` Confusion Matrix (`TP:5 FP:0 TN:7 FN:0`, `100%` Exact-Match Accuracy, `0%` FAR/FRR, avg `2,786ms`), `29/30` 366-page Physics RAG benchmark, `$0` adaptive/RAG turn telemetry, and Customer Discovery + Pilot Kit + B2C/B2B/Publisher unit economics (`FDE-G7 $100.1M` capacity scenario clearly marked modeled).
-2. **Evidence location:** `scripts/benchmark-khata-vision.mjs`, `docs/VISION-BENCHMARK.md`, `src/components/game/Chamber4KhataVision.tsx`, `docs/aibc/UNIT_ECONOMICS.md`, `docs/aibc/CUSTOMER_DISCOVERY_AND_PILOT_FRAMEWORK.md`.
-3. **Verification method:** `npm run test:math`, `node scripts/benchmark-khata-vision.mjs --worker`, `npm run test:aibc`.
-4. **Current scoring anchor:** Approaching `15/20` (lacks external customer/buyer validation required to cross `15/20`).
-5. **Next scoring anchor:** `15/20` -> `20/20` (verified demand / procurement & teacher-validated grading sets).
-6. **Remaining gap:** Zero verified paying customers, zero signed B2B school LOIs, and no external secondary teachers scoring authentic smartphone Khata datasets yet.
-7. **Can gap be resolved through coding?** **No.**
-8. **External evidence required?** **Yes (`Category C/D`):** Real school buyer commitments, discovery transcripts, and external teacher-graded smartphone Khata scripts.
+## Criterion 3 — Validity & Commercial Viability (`15 / 20`)
+1. **Actual evidence:** Working MCQ, 4-part CQ, Vernier caliper, KaTeX (`11/11` fixtures), `25/25` deterministic Khata Confusion Matrix (`100%` Precision/Recall, `0%` FAR/FRR), `12/12` live Worker `/vision-grade` Confusion Matrix (`TP:5 FP:0 TN:7 FN:0`, `100%` Exact-Match Accuracy, `0%` FAR/FRR, avg `2,786ms`), `29/30` 366-page Physics RAG benchmark, `$0` adaptive/RAG turn telemetry, **live synced external Teacher Validation (`6` reviewer records, `7` Content Reviews, `1` App Experience Review across `6/6` features, `1` overlapping item `100%` exact/within-1 agreement)**, and Customer Discovery + Pilot Kit + B2C/B2B/Publisher unit economics (`FDE-G7 $100.1M` capacity scenario clearly marked modeled).
+2. **Evidence location:** `scripts/benchmark-khata-vision.mjs`, `docs/VISION-BENCHMARK.md`, `src/components/game/Chamber4KhataVision.tsx`, `docs/TEACHER-VALIDATION-REPORT.md`, `docs/aibc/UNIT_ECONOMICS.md`, `docs/aibc/CUSTOMER_DISCOVERY_AND_PILOT_FRAMEWORK.md`.
+3. **Verification method:** `npm run test:math`, `node scripts/benchmark-khata-vision.mjs --worker`, `npm run test:aibc`, live `teacher_validation_public/summary` check.
+4. **Current scoring anchor:** `15/20` (supported by technical validity benchmarks and live educator review entries).
+5. **Next scoring anchor:** `16–20/20` (resolve all `27` logged issues including `4` Critical items via teacher re-validation + secure signed B2B LOIs / external Khata corpus).
+6. **Remaining gap:** `27` open teacher-logged issues (`4` Critical) have not yet been fixed/re-validated (`0/27`), `0` verified paying customers, `0` signed B2B school LOIs, and no external secondary teachers scoring authentic smartphone Khata datasets yet.
+7. **Can gap be resolved through coding?** **Partially** (`ISS-...` resolution & bug fixes can be executed in `/admin?tab=teacher-validation`; commercial commitments & real Khata photos require external participation).
+8. **External evidence required?** **Yes (`Category C/D`):** Teacher re-validation sign-offs, real school buyer commitments, discovery transcripts, and external teacher-graded smartphone Khata scripts.
 
 ---
 

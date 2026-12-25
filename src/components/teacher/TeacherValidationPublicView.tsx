@@ -449,7 +449,7 @@ export function TeacherValidationPublicView() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="text-xs space-y-3">
-                  {overlaps.length === 0 ? (
+                  {publicSummary.overlappingItemsCount === 0 && overlaps.length === 0 ? (
                     <EmptyState
                       icon={<GitCompare className="h-5 w-5" />}
                       title="No Overlapping Dual-Teacher Submissions Yet"
