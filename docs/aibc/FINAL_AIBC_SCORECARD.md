@@ -32,7 +32,7 @@
 ---
 
 ## Criterion 3 — Validity & Commercial Viability (`14 / 20`)
-1. **Actual evidence:** Working MCQ, 4-part CQ, Vernier caliper, KaTeX (`11/11` fixtures), `25/25` deterministic Khata Confusion Matrix (`100%` Precision/Recall, `0%` FAR/FRR), `12/12` live Worker `/vision-grade` probes (`83.3%` raw prose match / `100%` hybrid `mathjs`), `29/30` 366-page Physics RAG benchmark, `$0` adaptive/RAG turn telemetry, and Customer Discovery + Pilot Kit + B2C/B2B/Publisher unit economics (`FDE-G7 $100.1M` capacity scenario clearly marked modeled).
+1. **Actual evidence:** Working MCQ, 4-part CQ, Vernier caliper, KaTeX (`11/11` fixtures), `25/25` deterministic Khata Confusion Matrix (`100%` Precision/Recall, `0%` FAR/FRR), `12/12` live Worker `/vision-grade` Confusion Matrix (`TP:5 FP:0 TN:7 FN:0`, `100%` Exact-Match Accuracy, `0%` FAR/FRR, avg `2,786ms`), `29/30` 366-page Physics RAG benchmark, `$0` adaptive/RAG turn telemetry, and Customer Discovery + Pilot Kit + B2C/B2B/Publisher unit economics (`FDE-G7 $100.1M` capacity scenario clearly marked modeled).
 2. **Evidence location:** `scripts/benchmark-khata-vision.mjs`, `docs/VISION-BENCHMARK.md`, `src/components/game/Chamber4KhataVision.tsx`, `docs/aibc/UNIT_ECONOMICS.md`, `docs/aibc/CUSTOMER_DISCOVERY_AND_PILOT_FRAMEWORK.md`.
 3. **Verification method:** `npm run test:math`, `node scripts/benchmark-khata-vision.mjs --worker`, `npm run test:aibc`.
 4. **Current scoring anchor:** Approaching `15/20` (lacks external customer/buyer validation required to cross `15/20`).
@@ -44,7 +44,7 @@
 ---
 
 ## Criterion 4 — Relevance & Technical Excellence (`18 / 20`)
-1. **Actual evidence:** Honest Class 9–10 flagship curriculum reconciliation (`4` 3D chapters + `1,366` Physics OCR chunks vs upload-supported Grades 1–8/11–12) verified consistently on `/`, `/data`, `/docs`, & `CURRICULUM_COVERAGE_MATRIX.md`; `GEMINI_API_KEY` isolated in Cloudflare Worker (`25/min` rate limits, `13ms` `0.14` off-topic abstention); salted credential hashes, `12h` session TTL expiry, RBAC route guards (`Test #9`), `<13` parental consent, `Delete Account`, Canvas Khata clarity gate, live Two-Browser cross-context Firestore multiplayer (`Test #7`), and `7/7` live WCAG route checks (`0` unlabeled inputs, `0px` mobile overflow).
+1. **Actual evidence:** Honest Class 9–10 flagship curriculum reconciliation (`4` 3D chapters + `1,366` Physics OCR chunks vs upload-supported Grades 1–8/11–12) verified consistently on `/`, `/data`, `/docs`, & `CURRICULUM_COVERAGE_MATRIX.md`; `GEMINI_API_KEY` isolated in Cloudflare Worker (`25/min` rate limits, `11ms` `0.14` off-topic abstention); salted credential hashes, `12h` session TTL expiry, RBAC route guards (`Test #9`), `<13` parental consent, `Delete Account`, Canvas Khata clarity gate, `/admin?tab=docs-cms` drag-and-drop & WYSIWYG section editor synced live to `/docs`, live Two-Browser cross-context Firestore multiplayer (`Test #7`), and `7/7` live WCAG route checks (`0` unlabeled inputs, `0px` mobile overflow).
 2. **Evidence location:** `src/lib/firebase-client.ts`, `src/lib/auth-context.tsx`, `cloudflare/worker.js`, `firestore.rules`, `src/components/marketing/HomeView.tsx`, `src/components/congress/DataLineageView.tsx`, `docs/aibc/SECURITY_VERIFICATION.md`, `docs/aibc/GEMINI_PRIVACY_AND_CLOUD_REVIEW.md`.
 3. **Verification method:** `npm run test:e2e` (`9/9` PASS), `aibc-live-audit.mjs` (`7/7` WCAG, `3/3` Worker, `3/3` Security), live `getProjectConfig` probe.
 4. **Current scoring anchor:** Strong `15+/20` technical implementation.
@@ -56,11 +56,11 @@
 ---
 
 ## Criterion 5 — Presentation & Demonstration (`16 / 20`)
-1. **Actual evidence:** Zero-login interactive `/demo` (`779ms`), 1-click `/demo-user`, 27-section `/docs`, reconciled zero-contradiction `/` & `/admin`, `FINAL_VIDEO_SHOTLIST.md` mapped cleanly to the exact 8-segment `00–180s` cadence covering all authentic live workflows + fallback plans, updated `4,606`-char bracket-free YouTube description, and `/llms.txt`.
+1. **Actual evidence:** Zero-login interactive `/demo` (`728ms`), 1-click `/demo-user`, 27-section `/docs` (with uniform Team contact emails + Drag-and-Drop/WYSIWYG CMS), reconciled zero-contradiction `/` & `/admin`, `FINAL_VIDEO_SHOTLIST.md` mapped cleanly to the exact 8-segment `00–180s` cadence covering all authentic live workflows + fallback plans, updated `4,606`-char YouTube description, and `/llms.txt`.
 2. **Evidence location:** `/demo`, `/docs`, `/llms.txt`, `docs/aibc/FINAL_VIDEO_SHOTLIST.md`, `README.md`.
 3. **Verification method:** `npm run test:e2e` Tests `#4, #5, #8, #9`, live HTTP `200` checks across all judge routes.
 4. **Current scoring anchor:** Above `15/20` (authentic product steps + honest limitations + business case in 180s).
 5. **Next scoring anchor:** `20/20` (exceptional timestamp-verifiable video matching latest product visuals).
-6. **Remaining gap:** Locked preliminary Nov 20 YouTube video (`WW6KBmRjCm4`) visuals do not show Dec 24–25 3D Science Lab, PDF-to-3D, or Khata preprocessing improvements.
+6. **Remaining gap:** Locked preliminary Nov 20 YouTube video (`WW6KBmRjCm4`) visuals do not show Dec 24–25 3D Science Lab, PDF-to-3D, or Khata preprocessing improvements, and its description still contains the 1-line placeholder `[Match exact seconds to your video cuts]` until edited in YouTube Studio.
 7. **Can gap be resolved through coding?** **No.**
 8. **External evidence required?** **Yes (`Category B`):** Owner re-recording and authorized replacement of the submission video.

@@ -136,12 +136,21 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
     const searchBox = page.getByLabel("Search documentation sections");
     await searchBox.fill("Team Nexment Global");
     await expect(page.locator("#team-roster")).toBeVisible();
+    await expect(page.locator("#team-roster")).toContainText("contactsandipta@gmail.com");
     await page.getByRole("button", { name: "Clear" }).click();
 
     for (const staticPath of ["/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"]) {
       const staticResp = await page.request.get(staticPath);
       expect(staticResp.status()).toBe(200);
     }
+
+    // Verify Admin Docs CMS Drag-and-Drop + Section Editor controls exist for authorized admins
+    await page.goto("/demo-admin");
+    await expect(page).toHaveURL(/\/admin/, { timeout: 15000 });
+    await page.goto("/admin?tab=docs-cms");
+    await expect(page.locator('[draggable="true"]').first()).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: /Edit /i }).first().click();
+    await expect(page.getByRole("button", { name: "Save Section Content" })).toBeVisible();
   });
 
   test("6. Mobile 390px responsiveness without horizontal overflow", async ({ page }) => {

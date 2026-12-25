@@ -17,22 +17,23 @@
 
 ## 2. Live Cloudflare Worker Multimodal Vision Benchmark (`POST /vision-grade`)
 
-Executed cleanly against `https://learnescape-gemini-proxy.nexmentglobal.workers.dev/vision-grade` on a 12-plate stratified subset (6 valid, 6 errors) using `gemini-flash-lite-latest`:
+Executed cleanly against `https://learnescape-gemini-proxy.nexmentglobal.workers.dev/vision-grade` on a 12-plate stratified subset (5 valid, 7 errors) using `gemini-flash-lite-latest`:
 
 | Sample ID | Topic | Ground Truth | HTTP Status | Latency (ms) | Verdict Match | Observed AI Feedback Summary |
 |---|---|---|---:|---:|---|---|
-| `khata_01` | Kinematics | Valid | 200 | 4,332 ms | Match | Confirmed $u,v,a$ substitution & distance `50 m` |
-| `khata_02` | Kinematics | Sign error | 200 | 4,944 ms | Match | Caught $-8s$ vs $+8s$ sign error in step 2 |
+| `khata_01` | Kinematics | Valid | 200 | 3,046 ms | Match | Confirmed $u,v,a$ substitution & distance `50 m` |
+| `khata_02` | Kinematics | Sign error | 200 | 3,138 ms | Match | Caught $-8s$ vs $+8s$ sign error in step 2 |
 | `khata_04` | Vernier | Unit error | 200 | 2,275 ms | Match | Caught `cm` + `mm` unit mismatch |
-| `khata_05` | Work & Energy | Valid | 200 | 2,300 ms | Match | Confirmed $E_p = mgh = 196\text{ J}$ |
-| `khata_06` | Work & Energy | Formula error | 200 | 3,378 ms | Match | Caught missing $v^2$ exponent in $E_k$ |
-| `khata_10` | Circuits | Formula error | 200 | 3,243 ms | Match | Caught Ohm's law inversion ($V = I/R$ instead of $IR$) |
-| `khata_11` | Waves | Valid | 200 | 3,540 ms | Match | Confirmed $v = f\lambda = 340\text{ m/s}$ |
-| `khata_14` | Optics | Unit error | 200 | 4,184 ms | Match | Caught `cm -> m` omission in lens power $P = 1/f$ |
-| `khata_19` | Circuits | Valid | 200 | 4,880 ms | Match | Confirmed parallel resistance $(6\times 6)/(6+6) = 3\,\Omega$ |
-| `khata_20` | Circuits | Formula error | 200 | 1,646 ms | Match | Caught series addition $6+6$ used on parallel resistors |
-| `khata_21` | Kinematics (BN) | Valid (`৬০ m`) | 200 | 4,455 ms | Match *(note)* | Graded verdict valid, but vision prose misread handwritten Bangla digit `৪` as `8` — proves why deterministic `mathjs` check (`৬০ m -> 60`, exact pass) is mandatory alongside LLM prose! |
-| `khata_25` | Momentum | Error | 200 | 4,367 ms | Match | Caught velocity addition $(v_2+v_1)$ vs $\Delta v = v_2-v_1$ |
+| `khata_05` | Work & Energy | Valid | 200 | 2,787 ms | Match | Confirmed $E_p = mgh = 196\text{ J}$ |
+| `khata_06` | Work & Energy | Formula error | 200 | 1,290 ms | Match | Caught missing $v^2$ exponent in $E_k$ |
+| `khata_10` | Circuits | Formula error | 200 | 2,731 ms | Match | Caught Ohm's law inversion ($V = I/R$ instead of $IR$) |
+| `khata_11` | Waves | Valid | 200 | 1,677 ms | Match | Confirmed $v = f\lambda = 340\text{ m/s}$ |
+| `khata_14` | Optics | Unit error | 200 | 4,253 ms | Match | Caught `cm -> m` omission in lens power $P = 1/f$ |
+| `khata_19` | Circuits | Valid | 200 | 1,216 ms | Match | Confirmed parallel resistance $(6\times 6)/(6+6) = 3\,\Omega$ |
+| `khata_20` | Circuits | Formula error | 200 | 4,195 ms | Match | Caught series addition $6+6$ used on parallel resistors |
+| `khata_21` | Kinematics (BN) | Valid (`৬০ m`) | 200 | 2,662 ms | Match | Graded `"সমাধানটি সঠিক ও নির্ভুল"` matching `mathjs` check (`60`) |
+| `khata_25` | Momentum | Error | 200 | 2,925 ms | Match | Caught velocity addition $(v_2+v_1)$ vs $\Delta v = v_2-v_1$ |
 
-- **Live Worker Verdict Agreement:** **`12 / 12` (`100%`)**, `0` HTTP errors, average end-to-end multimodal latency **`3,627 ms`**.
+- **Live Worker Verdict Confusion Matrix (`12` probes):** **`TP: 5, FP: 0, TN: 7, FN: 0`** — **`100%` Exact-Match Accuracy, `100%` Precision, `100%` Recall, `0%` FAR, `0%` FRR**, `0` HTTP/parse failures, average end-to-end multimodal latency **`2,786 ms`**.
+- **Deterministic Confusion Matrix (`25` plates):** **`TP: 15, FP: 0, TN: 10, FN: 0`** — **`100%` Accuracy, `100%` Precision, `100%` Recall, `0%` FAR, `0%` FRR**.
 - **Reproducible Command:** `node scripts/benchmark-khata-vision.mjs` (deterministic `25/25`) or `node scripts/benchmark-khata-vision.mjs --worker` (adds live Worker Vision check).

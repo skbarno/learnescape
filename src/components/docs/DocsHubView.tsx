@@ -280,6 +280,24 @@ export function DocsHubView() {
   }
 
   const isVisible = (id: string) => orderedSections.some((s) => s.id === id);
+  const sectionOrderOf = (id: string) => {
+    const idx = orderedSections.findIndex((s) => s.id === id);
+    return idx >= 0 ? idx : 99;
+  };
+  const renderSectionEditCallout = (id: string) => {
+    const edit = cmsConfig.sectionEdits[id];
+    if (!edit?.title && !edit?.customNote) return null;
+    return (
+      <div className="col-span-full rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs space-y-0.5">
+        {edit.title && (
+          <div className="font-semibold text-primary">CMS Section Title: {edit.title}</div>
+        )}
+        {edit.customNote && (
+          <p className="text-muted-foreground whitespace-pre-wrap">{edit.customNote}</p>
+        )}
+      </div>
+    );
+  };
 
   return (
     <PublicLayout>
@@ -419,7 +437,7 @@ export function DocsHubView() {
           </aside>
 
           {/* Main Documentation & Pitch Deck Content */}
-          <main className="lg:col-span-9 space-y-8">
+          <main className="lg:col-span-9 flex flex-col gap-8 min-w-0">
             {orderedSections.length === 0 && (
               <Card>
                 <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -430,7 +448,7 @@ export function DocsHubView() {
 
             {/* A. YC-Style Pitch Deck */}
             {isVisible("pitch-deck") && (
-              <section id="pitch-deck" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="pitch-deck" style={{ order: sectionOrderOf("pitch-deck") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card className="border-primary/25">
                   <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -440,13 +458,14 @@ export function DocsHubView() {
                       </span>
                     </div>
                     <CardTitle className="text-xl mt-2">
-                      A. Learnescape: Turn Any Textbook Chapter Into a 3D Escape Game
+                      {cmsConfig.sectionEdits["pitch-deck"]?.title || "A. Learnescape: Turn Any Textbook Chapter Into a 3D Escape Game"}
                     </CardTitle>
                     <CardDescription>
                       Curriculum-grounded adaptive AI tutor with 4-quadrant Bloom + latency adaptation, Sathi Bangla native voice guidance, and instant PDF-to-3D escape missions.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4 text-xs">
+                    {renderSectionEditCallout("pitch-deck")}
                     <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-1.5">
                       <div className="font-semibold text-sm text-foreground">Executive Summary</div>
                       <p className="text-muted-foreground leading-relaxed">
@@ -516,7 +535,7 @@ export function DocsHubView() {
 
             {/* B. Unicorn Business Model & $100M ARR Capacity */}
             {isVisible("business-model") && (
-              <section id="business-model" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="business-model" style={{ order: sectionOrderOf("business-model") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -527,11 +546,12 @@ export function DocsHubView() {
                     </div>
                     <CardTitle className="text-lg flex items-center gap-2 mt-1">
                       <TrendingUp className="h-4 w-4 text-primary" />
-                      <span>B. Unicorn-Scale Business Model &amp; $100M Annual Revenue Capacity</span>
+                      <span>{cmsConfig.sectionEdits["business-model"]?.title || "B. Unicorn-Scale Business Model & $100M Annual Revenue Capacity"}</span>
                     </CardTitle>
                     <CardDescription>{UNICORN_BUSINESS_MODEL.disclosure}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-6 text-xs">
+                    {renderSectionEditCallout("business-model")}
                     {/* 3 Engines */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       {UNICORN_BUSINESS_MODEL.engines.map((eng) => (
@@ -631,7 +651,7 @@ export function DocsHubView() {
 
             {/* C. Mandatory Team Nexment Global */}
             {isVisible("team-roster") && (
-              <section id="team-roster" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="team-roster" style={{ order: sectionOrderOf("team-roster") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -654,6 +674,7 @@ export function DocsHubView() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                    {renderSectionEditCallout("team-roster")}
                     {NEXMENT_GLOBAL_TEAM.map((member) => (
                       <div
                         key={member.id}
@@ -681,15 +702,13 @@ export function DocsHubView() {
                           <Badge variant="outline" className="text-[10px]">
                             {member.track} ({member.location})
                           </Badge>
-                          {member.email && (
-                            <a
-                              href={`mailto:${member.email}`}
-                              className="inline-flex items-center gap-1 text-primary hover:underline"
-                            >
-                              <Mail className="h-3 w-3" />
-                              <span>Contact</span>
-                            </a>
-                          )}
+                          <a
+                            href={`mailto:${member.email || "contactsandipta@gmail.com"}`}
+                            className="inline-flex items-center gap-1 text-primary hover:underline truncate max-w-full"
+                          >
+                            <Mail className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{member.email || "contactsandipta@gmail.com"}</span>
+                          </a>
                         </div>
                       </div>
                     ))}
@@ -700,18 +719,19 @@ export function DocsHubView() {
 
             {/* D. Product Overview & Live Telemetry Sync */}
             {isVisible("product-overview") && (
-              <section id="product-overview" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="product-overview" style={{ order: sectionOrderOf("product-overview") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
                       <BookOpen className="h-4 w-4 text-primary" />
-                      <span>D. Product Overview &amp; Live System Sync</span>
+                      <span>{cmsConfig.sectionEdits["product-overview"]?.title || "D. Product Overview & Live System Sync"}</span>
                     </CardTitle>
                     <CardDescription>
                       Automatically synchronized with running curriculum index, question bank, evaluation harness, and Cloudflare Edge proxy.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4 text-xs">
+                    {renderSectionEditCallout("product-overview")}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div className="rounded-xl border border-border bg-muted/25 p-3">
                         <div className="text-[11px] text-muted-foreground">Indexed Passages</div>
@@ -762,7 +782,7 @@ export function DocsHubView() {
 
             {/* E. Interactive SVG System Architecture & Data Flow */}
             {isVisible("architecture-diagrams") && (
-              <section id="architecture-diagrams" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="architecture-diagrams" style={{ order: sectionOrderOf("architecture-diagrams") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
@@ -788,7 +808,7 @@ export function DocsHubView() {
 
             {/* F. Tech Stack, Worker API & 5 MCP Servers */}
             {isVisible("tech-stack-api") && (
-              <section id="tech-stack-api" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="tech-stack-api" style={{ order: sectionOrderOf("tech-stack-api") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
@@ -846,7 +866,7 @@ export function DocsHubView() {
 
             {/* G. Curriculum Data Layer, RAG & Bijoy OCR */}
             {isVisible("data-layer") && (
-              <section id="data-layer" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="data-layer" style={{ order: sectionOrderOf("data-layer") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
@@ -877,7 +897,7 @@ export function DocsHubView() {
 
             {/* H. AI Layer, 9 Agents & PDF-to-3D Pipeline */}
             {isVisible("ai-layer") && (
-              <section id="ai-layer" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="ai-layer" style={{ order: sectionOrderOf("ai-layer") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
@@ -918,7 +938,7 @@ export function DocsHubView() {
 
             {/* I. AIBC Challenge 3.1 & FDE (30/35/35) Matrix */}
             {isVisible("rubric-traceability") && (
-              <section id="rubric-traceability" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="rubric-traceability" style={{ order: sectionOrderOf("rubric-traceability") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card className="border-primary/25">
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
@@ -957,15 +977,16 @@ export function DocsHubView() {
 
             {/* J. Security, Minors Safety & Responsible AI */}
             {isVisible("security-rai") && (
-              <section id="security-rai" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="security-rai" style={{ order: sectionOrderOf("security-rai") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
                       <Shield className="h-4 w-4 text-primary" />
-                      <span>J. Security, Minors Safety &amp; Responsible AI Governance</span>
+                      <span>{cmsConfig.sectionEdits["security-rai"]?.title || "J. Security, Minors Safety & Responsible AI Governance"}</span>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-muted-foreground">
+                    {renderSectionEditCallout("security-rai")}
                     <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
                       <div className="font-semibold text-foreground">Key Isolation &amp; Edge Rate Limits</div>
                       <p>No LLM secret key exists in the static frontend bundle. All calls transit `learnescape-gemini-proxy` with 25 req/min IP throttling, payload caps, and CORS allowlisting.</p>
@@ -981,15 +1002,16 @@ export function DocsHubView() {
 
             {/* K. Scalability, KPIs, Roadmap & Version Changelog */}
             {isVisible("scalability-roadmap") && (
-              <section id="scalability-roadmap" className="scroll-mt-20 space-y-4 print-break-avoid">
+              <section id="scalability-roadmap" style={{ order: sectionOrderOf("scalability-roadmap") }} className="scroll-mt-20 space-y-4 print-break-avoid">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
                       <Rocket className="h-4 w-4 text-primary" />
-                      <span>K. Scalability, KPIs, Roadmap &amp; Version Changelog</span>
+                      <span>{cmsConfig.sectionEdits["scalability-roadmap"]?.title || "K. Scalability, KPIs, Roadmap & Version Changelog"}</span>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4 text-xs">
+                    {renderSectionEditCallout("scalability-roadmap")}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
                         <div className="font-semibold text-primary">Short Term (Q1 2027)</div>

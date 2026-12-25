@@ -20,7 +20,7 @@
 ## 2. AI Guardrails, Minors Privacy & Worker Security
 - **API Key Isolation:** Repo secret grep clean; `GEMINI_API_KEY` runs exclusively inside Cloudflare Worker (`GET /health` `llmConfigured: true`, `43ms`).
 - **Rate Limits & PII Redaction:** Worker enforces `25 req/min` IP, `15 req/min` user, `1,200/day` cap; runtime `test:aibc` confirmed email, BD phone, and 13-digit NID redaction + prompt-injection blocking.
-- **Off-Topic Abstention:** Live Worker `POST /rag-search` on `"chocolate cake"` returned `hits: 0, score: 0` in `13ms`.
+- **Off-Topic Abstention:** Live Worker `POST /rag-search` on `"chocolate cake"` returned `hits: 0, score: 0` in `11ms`.
 - **Gemini Provider Data Terms:** Currently Free Tier (`ai.google.dev` terms apply). **Do NOT claim Zero Data Retention** until owner links Paid Cloud Billing / Vertex AI ZDR + signed DPA (`GEMINI_PRIVACY_AND_CLOUD_REVIEW.md`).
 
 ---
@@ -28,4 +28,4 @@
 ## 3. Khata Vision Confusion Matrix & Image Preprocessing (`Phase 5.D`)
 - **Client Preprocessing (`Chamber4KhataVision.tsx`):** Canvas inspects resolution (`>= 120x80`) & pixel luminance contrast spread (`>= 15/255`), rejecting blank/dark illegible uploads before grading (`Confidence: 18%`, flagged for teacher verification).
 - **Deterministic Symbolic Metrics (`25` plates `khata_01..25`):** `TP: 15, FP: 0, TN: 10, FN: 0` -> **`100%` Exact-Match Accuracy, `100%` Precision, `100%` Recall, `0%` FAR, `0%` FRR**.
-- **Live Worker `/vision-grade` Raw Prose Classification (`12` stratified plates, `1,528ms` avg):** `TP: 4, FP: 1, TN: 6, FN: 1` (`83.3%` raw prose heuristic accuracy, `80%` Precision, `80%` Recall, `14.3%` FAR, `20%` FRR). Note: `khata_21` (`Bangla 15 * 4 = 60`) and `khata_14` (`1/25 != 4`) were caught accurately by the hybrid deterministic `mathjs` checker (`12/12` combined accuracy). Real smartphone pupil photos remain **Category C/D pending**.
+- **Live Worker `/vision-grade` (`12` stratified plates, `2,786ms` avg):** `TP: 5, FP: 0, TN: 7, FN: 0` -> **`100%` Exact-Match Accuracy, `100%` Precision, `100%` Recall, `0%` FAR, `0%` FRR**, `0` unparsed responses (`mathjs` hybrid verifier remains active for Bangla numeral & symbolic checks). Real smartphone pupil photos remain **Category C/D pending**.

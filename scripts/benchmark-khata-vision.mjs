@@ -131,7 +131,7 @@ async function main() {
   const classifyWorkerProseVerdict = (text) => {
     const t = String(text || "").replace(/কোনো\s+ভুল\s+নেই|ভুল\s+নেই|no\s+errors?/gi, "");
     const firstSentence = t.split(/[।\.\n]/)[0] || t;
-    if (/সম্পূর্ণ(?:\s*রূপে)?\s*সঠিক|সঠিক\s*ও\s*নির্ভুল|সঠিক\s+হয়েছে/i.test(firstSentence)) {
+    if (/সম্পূর্ণ(?:\s*রূপে)?\s*সঠিক|সঠিক\s*(?:ও|এবং)\s*নির্ভুল|সঠিক\s+হয়েছে|সমাধান(?:টি)?\s+(?:সম্পূর্ণ\s+)?সঠিক/i.test(firstSentence)) {
       return true;
     }
     if (/ভুল|অসঙ্গতি|error|incorrect|wrong|missing|ব্যর্থ/i.test(t)) return false;

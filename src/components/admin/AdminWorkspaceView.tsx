@@ -69,6 +69,8 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Upload,
+  GripVertical,
+  Pencil,
 } from "lucide-react";
 
 interface PlatformUserRow {
@@ -156,11 +158,58 @@ function AdminWorkspaceInner() {
 
   // Tab 5: Docs CMS & Schedule
   const [docsCms, setDocsCms] = useState<DocsCmsConfig>(loadDocsCmsConfig);
+  const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [sectionTitleDraft, setSectionTitleDraft] = useState("");
+  const [sectionNoteDraft, setSectionNoteDraft] = useState("");
 
   const handleSaveDocsCms = (nextCfg: DocsCmsConfig, message = "Saved /docs settings") => {
     const saved = saveDocsCmsConfig(nextCfg, message);
     setDocsCms(saved);
     toast({ title: message, variant: "success" });
+  };
+
+  const handleReorderDocsSection = (sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const fromIdx = docsCms.sectionOrder.indexOf(sourceId);
+    const toIdx = docsCms.sectionOrder.indexOf(targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const nextOrder = [...docsCms.sectionOrder];
+    const [moved] = nextOrder.splice(fromIdx, 1);
+    nextOrder.splice(toIdx, 0, moved);
+    handleSaveDocsCms({ ...docsCms, sectionOrder: nextOrder }, `Reordered ${sourceId} -> position ${toIdx + 1}`);
+  };
+
+  const handleStartEditSection = (secId: string, defaultTitle: string) => {
+    if (editingSectionId === secId) {
+      setEditingSectionId(null);
+      return;
+    }
+    const edit = docsCms.sectionEdits[secId] ?? {};
+    setEditingSectionId(secId);
+    setSectionTitleDraft(edit.title || defaultTitle);
+    setSectionNoteDraft(edit.customNote || "");
+  };
+
+  const handleSaveSectionEdit = (secId: string, defaultTitle: string) => {
+    const prev = docsCms.sectionEdits[secId] ?? {};
+    const cleanTitle = sectionTitleDraft.trim();
+    const cleanNote = sectionNoteDraft.trim();
+    handleSaveDocsCms(
+      {
+        ...docsCms,
+        sectionEdits: {
+          ...docsCms.sectionEdits,
+          [secId]: {
+            ...prev,
+            title: cleanTitle && cleanTitle !== defaultTitle ? cleanTitle : undefined,
+            customNote: cleanNote || undefined,
+          },
+        },
+      },
+      `Updated content for ${cleanTitle || defaultTitle}`
+    );
+    setEditingSectionId(null);
   };
 
   const handleApplySchedulePreset = (preset: "congress_live" | "june_window") => {
@@ -927,66 +976,146 @@ function AdminWorkspaceInner() {
 
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Section Order, Draft/Publish &amp; Custom Notes</CardTitle>
+                    <CardTitle className="text-base">Section Order, Drag-and-Drop &amp; Content Editor</CardTitle>
                     <CardDescription className="text-xs">
-                      Reorder documentation blocks or mark specific sections as Draft (hidden from non-admin visitors).
+                      Drag rows to reorder /docs sections (or use Up/Down), toggle Draft/Published, and edit custom section titles &amp; editorial notes.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-2 max-h-[380px] overflow-y-auto text-xs">
+                  <CardContent className="space-y-2 max-h-[440px] overflow-y-auto text-xs">
                     {docsCms.sectionOrder.map((secId, idx) => {
                       const def = DOCS_DEFAULT_SECTION_ORDER.find((d) => d.id === secId);
                       if (!def) return null;
                       const edit = docsCms.sectionEdits[secId] ?? {};
                       const isDraft = edit.status === "draft";
+                      const isEditing = editingSectionId === secId;
+                      const isDragging = draggedSectionId === secId;
                       return (
                         <div
                           key={secId}
-                          className="rounded-lg border border-border bg-muted/20 p-2.5 flex items-center justify-between gap-2"
+                          draggable
+                          onDragStart={() => setDraggedSectionId(secId)}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (draggedSectionId) {
+                              handleReorderDocsSection(draggedSectionId, secId);
+                            }
+                            setDraggedSectionId(null);
+                          }}
+                          onDragEnd={() => setDraggedSectionId(null)}
+                          className={`rounded-lg border p-2.5 space-y-2 transition-colors ${
+                            isDragging
+                              ? "border-primary bg-primary/10 opacity-75"
+                              : "border-border bg-muted/20"
+                          }`}
                         >
-                          <div className="min-w-0">
-                            <div className="font-semibold text-foreground truncate">
-                              {idx + 1}. {edit.title || def.defaultTitle}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex items-center gap-2 cursor-grab active:cursor-grabbing">
+                              <GripVertical className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-foreground truncate">
+                                  {idx + 1}. {edit.title || def.defaultTitle}
+                                </div>
+                                {edit.customNote && (
+                                  <div className="text-[11px] text-primary truncate">
+                                    Note: {edit.customNote}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={idx === 0}
-                              onClick={() => handleMoveDocsSection(secId, -1)}
-                            >
-                              Up
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={idx === docsCms.sectionOrder.length - 1}
-                              onClick={() => handleMoveDocsSection(secId, 1)}
-                            >
-                              Down
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant={isDraft ? "destructive" : "outline"}
-                              onClick={() =>
-                                handleSaveDocsCms(
-                                  {
-                                    ...docsCms,
-                                    sectionEdits: {
-                                      ...docsCms.sectionEdits,
-                                      [secId]: {
-                                        ...edit,
-                                        status: isDraft ? "published" : "draft",
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Button
+                                size="sm"
+                                variant={isEditing ? "secondary" : "outline"}
+                                aria-label={`Edit ${def.defaultTitle}`}
+                                onClick={() => handleStartEditSection(secId, def.defaultTitle)}
+                              >
+                                <Pencil className="h-3 w-3 mr-1" />
+                                Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveDocsSection(secId, -1)}
+                              >
+                                Up
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={idx === docsCms.sectionOrder.length - 1}
+                                onClick={() => handleMoveDocsSection(secId, 1)}
+                              >
+                                Down
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant={isDraft ? "destructive" : "outline"}
+                                onClick={() =>
+                                  handleSaveDocsCms(
+                                    {
+                                      ...docsCms,
+                                      sectionEdits: {
+                                        ...docsCms.sectionEdits,
+                                        [secId]: {
+                                          ...edit,
+                                          status: isDraft ? "published" : "draft",
+                                        },
                                       },
                                     },
-                                  },
-                                  `${def.defaultTitle} set to ${isDraft ? "Published" : "Draft"}`
-                                )
-                              }
-                            >
-                              {isDraft ? "Draft" : "Published"}
-                            </Button>
+                                    `${def.defaultTitle} set to ${isDraft ? "Published" : "Draft"}`
+                                  )
+                                }
+                              >
+                                {isDraft ? "Draft" : "Published"}
+                              </Button>
+                            </div>
                           </div>
+
+                          {isEditing && (
+                            <div className="rounded-lg border border-border bg-card p-2.5 space-y-2">
+                              <div>
+                                <label className="block text-[11px] text-muted-foreground mb-1">
+                                  Custom Section Heading
+                                </label>
+                                <Input
+                                  value={sectionTitleDraft}
+                                  onChange={(e) => setSectionTitleDraft(e.target.value)}
+                                  className="h-8 text-xs"
+                                  aria-label={`Heading for ${def.defaultTitle}`}
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-muted-foreground mb-1">
+                                  Editorial Callout / Markdown Note (shown live inside /docs)
+                                </label>
+                                <textarea
+                                  value={sectionNoteDraft}
+                                  onChange={(e) => setSectionNoteDraft(e.target.value)}
+                                  rows={3}
+                                  placeholder="Add an updated judge note, release addendum, or metric highlight..."
+                                  className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                                  aria-label={`Note for ${def.defaultTitle}`}
+                                />
+                              </div>
+                              <div className="flex items-center justify-end gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setEditingSectionId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleSaveSectionEdit(secId, def.defaultTitle)}
+                                >
+                                  Save Section Content
+                                </Button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
