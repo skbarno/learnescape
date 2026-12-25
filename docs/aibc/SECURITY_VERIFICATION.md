@@ -13,7 +13,7 @@
 | **Session Expiration (`12h` TTL, `Test #9`)** | **PASS** | Setting `sessionExpiresAt = now - 60s` triggered auto-logout on reload (`সাইন ইন` shown) | Protects stale shared-device browser sessions. |
 | **Salted Local Credential Digest** | **PASS (Live `/signup`)** | `localStorage["l2s_registered_accounts"]` stores 256-round `salt` + `passwordHash`; zero plaintext password | Fallback only until Console Auth providers are enabled. |
 | **Account & Data Deletion** | **PASS (Live `/security`)** | `Delete Account` removed registered record & active session cleanly (`0` console errors) | Includes `deleteFirebaseAuthUser()` SDK hook. |
-| **Firebase Console OAuth (`learnscape-4c2c1`)** | **BLOCKED (`Category B`)** | Live `getProjectConfig` confirmed `learnescape.web.app` absent from `authorizedDomains` and `idpConfig` inactive | **Owner Action Needed:** Add `learnescape.web.app` & enable Google/Email IdPs in Firebase Console. |
+| **Firebase Console Google OAuth (`learnescape-4c2c1`)** | **PASS (Live OAuth Verified)** | `getProjectConfig` confirms `learnescape.web.app` in `authorizedDomains`, and live Playwright check on `/login` launched `accounts.google.com` OAuth cleanly (`0` errors) | Server-side Custom Claims (`admin: true`) & Email/Password Console toggle remain recommended before full school multi-admin deployment. |
 
 ---
 

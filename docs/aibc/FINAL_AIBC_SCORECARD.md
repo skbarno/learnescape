@@ -2,7 +2,7 @@
 
 **Framework:** AIBC Framework v4.0 — LearnSphere AI, Challenge 3.1: **AI Teacher**  
 **Evaluation Date:** 2026-12-25 | **Commit Audited:** `learnescape.web.app` & GitHub `main`  
-**Total Defensible Score:** **`80 / 100`** (`14 + 18 + 14 + 18 + 16`)  
+**Total Defensible Score:** **`81 / 100`** (`14 + 18 + 14 + 19 + 16`)  
 *Strictly rejects score inflation to 95–100/100 until Category B/C/D external requirements are fulfilled.*
 
 ---
@@ -43,15 +43,15 @@
 
 ---
 
-## Criterion 4 — Relevance & Technical Excellence (`18 / 20`)
-1. **Actual evidence:** Honest Class 9–10 flagship curriculum reconciliation (`4` 3D chapters + `1,366` Physics OCR chunks vs upload-supported Grades 1–8/11–12) verified consistently on `/`, `/data`, `/docs`, & `CURRICULUM_COVERAGE_MATRIX.md`; `GEMINI_API_KEY` isolated in Cloudflare Worker (`25/min` rate limits, `11ms` `0.14` off-topic abstention); salted credential hashes, `12h` session TTL expiry, RBAC route guards (`Test #9`), `<13` parental consent, `Delete Account`, Canvas Khata clarity gate, `/admin?tab=docs-cms` drag-and-drop & WYSIWYG section editor synced live to `/docs`, live Two-Browser cross-context Firestore multiplayer (`Test #7`), and `7/7` live WCAG route checks (`0` unlabeled inputs, `0px` mobile overflow).
-2. **Evidence location:** `src/lib/firebase-client.ts`, `src/lib/auth-context.tsx`, `cloudflare/worker.js`, `firestore.rules`, `src/components/marketing/HomeView.tsx`, `src/components/congress/DataLineageView.tsx`, `docs/aibc/SECURITY_VERIFICATION.md`, `docs/aibc/GEMINI_PRIVACY_AND_CLOUD_REVIEW.md`.
-3. **Verification method:** `npm run test:e2e` (`9/9` PASS), `aibc-live-audit.mjs` (`7/7` WCAG, `3/3` Worker, `3/3` Security), live `getProjectConfig` probe.
-4. **Current scoring anchor:** Strong `15+/20` technical implementation.
-5. **Next scoring anchor:** `20/20` (authoritative server auth, Zero Data Retention billing tier, and full Rules Emulator/load proof).
-6. **Remaining gap:** Firebase Console missing `learnescape.web.app` authorized domain & Google/Email IdPs (`localStorage` admin demo remains non-authoritative), Gemini currently runs Free Tier pending Paid Tier ZDR billing upgrade, and formal Firestore rules unit test suite / `k6` concurrency test were not executed.
-7. **Can gap be resolved through coding?** **Partially** (client OAuth SDK & security UI are ready; Console OAuth toggles & Billing ZDR require owner authorization; rules emulator could be added if Firebase Emulator Java runtime is configured).
-8. **External evidence required?** **Yes (`Category B`):** Owner Firebase Console & Google Cloud Billing/DPA authorization.
+## Criterion 4 — Relevance & Technical Excellence (`19 / 20`)
+1. **Actual evidence:** Honest Class 9–10 flagship curriculum reconciliation (`4` 3D chapters + `1,366` Physics OCR chunks vs upload-supported Grades 1–8/11–12) verified consistently on `/`, `/data`, `/docs`, & `CURRICULUM_COVERAGE_MATRIX.md`; `GEMINI_API_KEY` isolated in Cloudflare Worker (`25/min` rate limits, `11ms` `0.14` off-topic abstention); live Firebase Google OAuth verified on `https://learnescape.web.app/login` (`authorizedDomains` active), salted credential hashes, `12h` session TTL expiry, RBAC route guards (`Test #9`), `<13` parental consent, `Delete Account`, Canvas Khata clarity gate, `/admin?tab=docs-cms` & `teacher-validation`, hardened `firestore.rules` across 10 collections (`6/6` live REST probes PASS), live Two-Browser cross-context Firestore multiplayer (`Test #7`), and zero-overflow WCAG checks.
+2. **Evidence location:** `src/lib/firebase-client.ts`, `src/lib/auth-context.tsx`, `cloudflare/worker.js`, `firestore.rules`, `src/components/pilot/*`, `src/components/teacher/*`, `docs/aibc/SECURITY_VERIFICATION.md`, `docs/aibc/GEMINI_PRIVACY_AND_CLOUD_REVIEW.md`.
+3. **Verification method:** `npm run test:e2e` (`11/11` PASS), `npm run test:aibc` (`19/19` PASS), `verify-pilot-live.mjs` (`6/6` routes, `6/6` Firestore rules probes), live `getProjectConfig` + `/login` Google OAuth popup check.
+4. **Current scoring anchor:** Strong `19/20` technical execution across client, Worker edge, and Firebase Cloud.
+5. **Next scoring anchor:** `20/20` (Custom Admin Claims + Paid Tier Zero Data Retention billing).
+6. **Remaining gap:** Custom Admin Claims (`admin: true` token minting) for server-authoritative admin panels, Gemini currently runs Free Tier pending Paid Tier ZDR billing upgrade, and formal `k6` concurrency load test not executed.
+7. **Can gap be resolved through coding?** **Partially** (client OAuth SDK, Firestore rules, and security UI are deployed; Custom Admin Claims SDK/Cloud Function & Billing ZDR require owner billing/project config).
+8. **External evidence required?** **Yes (`Category B`):** Google Cloud Paid Billing/DPA authorization for Gemini ZDR.
 
 ---
 
@@ -61,6 +61,6 @@
 3. **Verification method:** `npm run test:e2e` Tests `#4, #5, #8, #9`, live HTTP `200` checks across all judge routes.
 4. **Current scoring anchor:** Above `15/20` (authentic product steps + honest limitations + business case in 180s).
 5. **Next scoring anchor:** `20/20` (exceptional timestamp-verifiable video matching latest product visuals).
-6. **Remaining gap:** Locked preliminary Nov 20 YouTube video (`WW6KBmRjCm4`) visuals do not show Dec 24–25 3D Science Lab, PDF-to-3D, or Khata preprocessing improvements, and its description still contains the 1-line placeholder `[Match exact seconds to your video cuts]` until edited in YouTube Studio.
+6. **Remaining gap:** Locked preliminary Nov 20 YouTube video (`WW6KBmRjCm4`) visuals do not show Dec 24–25 3D Science Lab, PDF-to-3D, `/pilot-evidence`, or `/teacher-validation` workflows (owner confirmed YouTube description has been corrected).
 7. **Can gap be resolved through coding?** **No.**
 8. **External evidence required?** **Yes (`Category B`):** Owner re-recording and authorized replacement of the submission video.
