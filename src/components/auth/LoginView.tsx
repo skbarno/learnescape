@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth, isFirebaseClientConfigured } from "@/lib/auth-context";
+import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { useToast } from "@/components/shared/ToastProvider";
@@ -15,12 +15,13 @@ import { ArrowRight, Compass, AlertCircle } from "lucide-react";
 
 export function LoginView() {
   const router = useRouter();
-  const { loginWithEmail, loginAsCustom } = useAuth();
+  const { loginWithEmail, loginWithGoogleFirebase, loginAsCustom } = useAuth();
   const { language } = useLanguage();
   const { toast } = useToast();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -139,22 +140,34 @@ export function LoginView() {
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={googleLoading}
                 className="w-full gap-2"
-                onClick={() => {
-                  if (!isFirebaseClientConfigured()) {
+                onClick={async () => {
+                  setError(null);
+                  setGoogleLoading(true);
+                  const res = await loginWithGoogleFirebase();
+                  setGoogleLoading(false);
+                  if (!res.ok || !res.user) {
                     setError(
-                      language === "bn"
-                        ? "গুগল সাইন-ইন চালুর জন্য .env.local-এ Firebase Web SDK কী প্রয়োজন (docs/SETUP-NEEDED.md দেখুন)। ততক্ষণ নিচের অতিথি মোড বা ইমেইল লগইন ব্যবহার করুন।"
-                        : "Google Sign-In requires NEXT_PUBLIC_FIREBASE_* keys in .env.local (see docs/SETUP-NEEDED.md). Use Email or Guest mode below."
+                      res.error ||
+                        (language === "bn"
+                          ? "Google সাইন-ইন বর্তমানে সক্রিয় নয়।"
+                          : "Google Sign-In unavailable.")
                     );
                     return;
                   }
-                  router.push("/onboarding");
+                  router.push(res.user.hasCompletedOnboarding ? "/app" : "/onboarding");
                 }}
               >
                 <span className="font-bold text-primary">G</span>
                 <span>
-                  {language === "bn" ? "Google দিয়ে চালিয়ে যান" : "Continue with Google"}
+                  {googleLoading
+                    ? language === "bn"
+                      ? "সংযোগ হচ্ছে..."
+                      : "Connecting..."
+                    : language === "bn"
+                    ? "Google দিয়ে চালিয়ে যান"
+                    : "Continue with Google"}
                 </span>
               </Button>
               <Button

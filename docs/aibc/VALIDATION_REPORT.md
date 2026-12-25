@@ -1,18 +1,17 @@
-# Functional Validation Report (`docs/aibc/VALIDATION_REPORT.md`)
+# Final Test Execution Report (`docs/aibc/VALIDATION_REPORT.md`)
 
-**Execution Date:** 2026-12-25 (post-final build & live deployment `https://learnescape.web.app/`)
+**Execution Timestamp:** 2026-12-25 (All checks executed AFTER final TypeScript, UI, and Firebase Auth edits)
 
----
+| Test Suite | Command / Target | Items Tested | Observed Result | Pass/Fail |
+|---|---|---|---|---|
+| **TypeScript Static Check** | `npx tsc --noEmit` | Full `src/` & `scripts/` | Exit `0` | **PASS** |
+| **Runtime AIBC Pedagogy, RAG & Security Suite** | `npm run test:aibc` | 15 runtime checks | **`15 / 15` PASS** | **PASS** |
+| **KaTeX & Sanitizer Regression** | `npm run test:math` | 11 formulas + 3 sanitizers | **`11` formulas + `3` sanitizers PASS** | **PASS** |
+| **Bilingual Curated Bank Parity** | `npm run eval` | 19 items + 9 agents | **`100%` EN/BN parity** | **PASS** |
+| **25-Plate Khata Deterministic Benchmark** | `node scripts/benchmark-khata-vision.mjs` | `khata_01..25` | **`25 / 25` (`100%`)** | **PASS** |
+| **12-Plate Live Worker Multimodal Vision Test** | `node scripts/benchmark-khata-vision.mjs --worker` | Live `/vision-grade` (`gemini-flash-lite-latest`) | **`12 / 12` (`100%`) verdict match**, `0` HTTP errors, `3,627ms` avg | **PASS** |
+| **Production Static Build** | `npm run build` | 43 Next.js App Router pages | Exit `0` (`43/43` exported) | **PASS** |
+| **Playwright E2E Local Regression** | `npm run test:e2e -- --grep-invert "7. Two-browser"` | Desktop + `390px` + 3D Lab + RAG + `/docs` | **`7 / 7` PASS (`18.5s`)** | **PASS** |
+| **Live Production Audit (API + WCAG + Security)** | `aibc-live-audit.mjs` on `https://learnescape.web.app/` | `3` Worker APIs + `7` live routes + `3` auth/security runtime tests | Worker **`3/3`**, Routes **`7/7`** (`0` unlabeled inputs, `0px` overflow), Security **`3/3`** (`0` console errors) | **PASS** |
 
-## Executed Test Matrix
-
-| Test Name | Objective | Environment | Expected Result | Actual Result | Pass/Fail | Artifact / Command |
-|---|---|---|---|---|---|---|
-| **TypeScript Compile** | Zero static type errors | Node / Windows Sandbox | Exit 0 | Exit 0 | **PASS** | `npx tsc --noEmit` |
-| **KaTeX & Sanitizer Regression** | Verify 11 math/chem formulas & 3 leak sanitizers | Node CLI | `MATH_SANITIZER_PASS` | 11 fixtures + 3 sanitizers passed | **PASS** | `npm run test:math` |
-| **Runtime AIBC Pedagogy, RAG & Guardrail Suite** | Execute 15 real runtime checks on TS modules | Node + TS transpiler | `15/15` passed | **`15 / 15` passed** (`0-1ms` per check) | **PASS** | `npm run test:aibc` (`scripts/run-aibc-suite.mjs`) |
-| **Curated Bilingual Parity CLI** | Confirm 100% EN/BN field parity & 9 agents | Node CLI | `PASS`, `100%` parity | **`19/19` items, `100%` parity** | **PASS** | `npm run eval` |
-| **Production Static Export** | Verify 43 Next.js routes build to `out/` | Next 15.5.29 | Clean export | Exit 0 (`43/43` pages exported) | **PASS** | `npm run build` |
-| **Playwright End-to-End Smoke Suite** | Verify `/`, `/docs`, `/demo`, `/app/escape`, 404 guards, 390px mobile, RAG & `llms.txt` | Local static server + Chromium | `7/7` passed | **`7 / 7` passed (`13.5s`)** | **PASS** | `npm run test:e2e -- --grep-invert "7. Two-browser"` |
-| **Live Cloudflare Worker API Verification** | Verify Worker `/health`, `/rag-search` valid query & off-topic abstention | Live Edge `workers.dev` | HTTP 200 & accurate hits/abstention | **`3 / 3` passed** (`75ms`, `28ms`, `19ms`) | **PASS** | Post-deploy live Playwright/fetch audit |
-| **Live Credential & Deletion Verification** | Confirm salted hashes (zero plaintext) & account deletion | Live `learnescape.web.app` | No plaintext + clean erase | **`3 / 3` passed** (`0` console errors) | **PASS** | Post-deploy live browser verification |
+*Note on Exclusions:* Playwright Test `7` (`Two-browser cross-context Firestore room`) is excluded from the offline `--grep-invert` command; `firestore.rules` capability-bearer rules were verified statically.

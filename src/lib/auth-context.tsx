@@ -2,6 +2,11 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { getCharacterById } from "./characters";
+import {
+  deleteFirebaseAuthUser,
+  signInWithGoogleFirebase,
+  signOutFirebase,
+} from "./firebase-client";
 
 export type UserRole = "student" | "admin";
 
@@ -94,6 +99,7 @@ interface AuthContextType {
     parentalConsentAccepted?: boolean;
   }) => AuthResult;
   loginWithEmail: (email: string, password: string) => AuthResult;
+  loginWithGoogleFirebase: () => Promise<AuthResult>;
   logout: () => void;
   deleteAccount: () => void;
   updateUser: (updates: Partial<UserProfile>) => void;
@@ -111,6 +117,7 @@ const AuthContext = createContext<AuthContextType>({
   loginAsCustom: () => {},
   registerAccount: () => ({ ok: false }),
   loginWithEmail: () => ({ ok: false }),
+  loginWithGoogleFirebase: async () => ({ ok: false }),
   logout: () => {},
   deleteAccount: () => {},
   updateUser: () => {},
@@ -400,9 +407,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { ok: true, user: mergedProfile };
   };
 
-  const logout = () => saveUser(null);
+  const loginWithGoogleFirebase = async (): Promise<AuthResult> => {
+    const res = await signInWithGoogleFirebase();
+    if (!res.ok) {
+      const code = res.code || "";
+      const friendly =
+        code.includes("operation-not-allowed") || code.includes("configuration-not-found")
+          ? "Firebase Console Google OAuth provider is not enabled yet (requires Console toggle). Use Email or Guest mode below."
+          : code.includes("unauthorized-domain")
+          ? "Domain not added to Firebase Console Authorized Domains yet. Use learnescape-4c2c1.web.app or Email/Guest below."
+          : res.error || "Google Sign-In failed.";
+      return { ok: false, error: friendly };
+    }
+    const email = (res.email || `${res.uid}@firebase.learnescape`).toLowerCase();
+    const prefix =
+      (email.split("@")[0] || "scholar").replace(/[^a-z0-9_]/gi, "_").slice(0, 14) || "scholar";
+    const profile = consumeGuestProgressForProfile(
+      normalizeUser({
+        id: res.uid || "fb-" + Date.now(),
+        role: email === "contactsandipta@gmail.com" ? "admin" : "student",
+        email,
+        username: prefix,
+        fullName: res.displayName || prefix,
+        institution: "স্ব-শিক্ষার্থী",
+        academicLevel: "Class 9",
+        goldCoins: 500,
+        xpPoints: 0,
+        streakDays: 1,
+        syllabusMasteryPercentage: 0,
+        rankTier: "নবীন অভিযাত্রী",
+        unlockedCharacterIds: ["aria-vanguard"],
+        equippedCharacterId: "aria-vanguard",
+        hasCompletedOnboarding: false,
+      })
+    );
+    saveUser(profile);
+    return { ok: true, user: profile };
+  };
+
+  const logout = () => {
+    void signOutFirebase();
+    saveUser(null);
+  };
 
   const deleteAccount = () => {
+    void deleteFirebaseAuthUser();
+    void signOutFirebase();
     if (typeof window !== "undefined") {
       try {
         if (user?.email) {
@@ -511,6 +561,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginAsCustom,
         registerAccount,
         loginWithEmail,
+        loginWithGoogleFirebase,
         logout,
         deleteAccount,
         updateUser,

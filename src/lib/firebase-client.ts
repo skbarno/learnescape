@@ -2,6 +2,14 @@
 
 import { initializeApp, getApps, FirebaseApp } from "firebase/app";
 import {
+  getAuth,
+  Auth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  deleteUser as firebaseDeleteUser,
+} from "firebase/auth";
+import {
   getFirestore,
   doc,
   getDoc,
@@ -24,13 +32,74 @@ const FIREBASE_PUBLIC_CONFIG = {
 };
 
 let dbInstance: Firestore | null = null;
+let authInstance: Auth | null = null;
+
+function getOrInitApp(): FirebaseApp {
+  return getApps().length ? getApps()[0] : initializeApp(FIREBASE_PUBLIC_CONFIG);
+}
+
+export function getFirebaseAuth(): Auth | null {
+  if (typeof window === "undefined") return null;
+  if (authInstance) return authInstance;
+  try {
+    authInstance = getAuth(getOrInitApp());
+    return authInstance;
+  } catch {
+    return null;
+  }
+}
+
+export async function signInWithGoogleFirebase(): Promise<{
+  ok: boolean;
+  uid?: string;
+  email?: string;
+  displayName?: string;
+  code?: string;
+  error?: string;
+}> {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    return { ok: false, error: "Firebase Auth SDK unavailable in current runtime." };
+  }
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const cred = await signInWithPopup(auth, provider);
+    return {
+      ok: true,
+      uid: cred.user.uid,
+      email: cred.user.email || undefined,
+      displayName: cred.user.displayName || undefined,
+    };
+  } catch (err: unknown) {
+    const e = err as { code?: string; message?: string };
+    return {
+      ok: false,
+      code: e?.code,
+      error: e?.message || "Google Sign-In failed.",
+    };
+  }
+}
+
+export async function signOutFirebase(): Promise<void> {
+  const auth = getFirebaseAuth();
+  if (auth?.currentUser) {
+    await firebaseSignOut(auth).catch(() => {});
+  }
+}
+
+export async function deleteFirebaseAuthUser(): Promise<void> {
+  const auth = getFirebaseAuth();
+  if (auth?.currentUser) {
+    await firebaseDeleteUser(auth.currentUser).catch(() => {});
+  }
+}
 
 export function getFirebaseDb(): Firestore | null {
   if (typeof window === "undefined") return null;
   if (dbInstance) return dbInstance;
   try {
-    const app: FirebaseApp = getApps().length ? getApps()[0] : initializeApp(FIREBASE_PUBLIC_CONFIG);
-    dbInstance = getFirestore(app);
+    dbInstance = getFirestore(getOrInitApp());
     return dbInstance;
   } catch {
     return null;

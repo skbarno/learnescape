@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth, isFirebaseClientConfigured } from "@/lib/auth-context";
+import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { useToast } from "@/components/shared/ToastProvider";
@@ -15,7 +15,7 @@ import { GraduationCap, ArrowRight, AlertCircle, Shield } from "lucide-react";
 
 function SignupFormInner() {
   const router = useRouter();
-  const { registerAccount, loginAsCustom } = useAuth();
+  const { registerAccount, loginWithGoogleFirebase, loginAsCustom } = useAuth();
   const { language } = useLanguage();
   const { toast } = useToast();
 
@@ -24,6 +24,7 @@ function SignupFormInner() {
   const [confirm, setConfirm] = useState("");
   const [isUnder13, setIsUnder13] = useState(false);
   const [parentalConsent, setParentalConsent] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -203,13 +204,27 @@ function SignupFormInner() {
             type="button"
             variant="outline"
             size="sm"
+            disabled={googleLoading}
             className="w-full gap-2"
-            onClick={() => {
-              if (!isFirebaseClientConfigured()) {
+            onClick={async () => {
+              setError(null);
+              if (isUnder13 && !parentalConsent) {
                 setError(
                   language === "bn"
-                    ? "গুগল সাইন-আপ চালুর জন্য .env.local-এ Firebase Web SDK কী যোগ করতে হবে (docs/SETUP-NEEDED.md)।"
-                    : "Google Sign-Up requires NEXT_PUBLIC_FIREBASE_* keys in .env.local (see docs/SETUP-NEEDED.md)."
+                    ? "১৩ বছরের নিচে হলে অভিভাবকের সম্মতি নিশ্চিত করুন।"
+                    : "Parental consent is required for learners under 13."
+                );
+                return;
+              }
+              setGoogleLoading(true);
+              const res = await loginWithGoogleFirebase();
+              setGoogleLoading(false);
+              if (!res.ok) {
+                setError(
+                  res.error ||
+                    (language === "bn"
+                      ? "Google সাইন-আপ বর্তমানে সক্রিয় নয়।"
+                      : "Google Sign-Up unavailable.")
                 );
                 return;
               }
@@ -218,7 +233,13 @@ function SignupFormInner() {
           >
             <span className="font-bold text-primary">G</span>
             <span>
-              {language === "bn" ? "Google দিয়ে সাইন আপ করুন" : "Continue with Google"}
+              {googleLoading
+                ? language === "bn"
+                  ? "সংযোগ হচ্ছে..."
+                  : "Connecting..."
+                : language === "bn"
+                ? "Google দিয়ে সাইন আপ করুন"
+                : "Continue with Google"}
             </span>
           </Button>
           <Button
