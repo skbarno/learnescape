@@ -56,17 +56,17 @@ import {
 type ViewMode = "all" | "pitch" | "tech";
 
 const SECTION_KEYWORDS: Record<string, string> = {
-  "pitch-deck": "problem solution why now demo market opportunity traction unfair advantage vision yc pitch deck",
+  "pitch-deck": "executive summary problem solution why now product demonstration demo market opportunity traction unique advantage go to market gtm vision yc pitch deck",
   "business-model": "business model unicorn 100m arr revenue pricing b2c b2b institution sdk licensing unit economics cogs gross margin khanmigo duolingo century tech coursera coach",
   "team-roster": "team nexment global sandipta karmakar zawad hossain th nirob jannatul masuma shihab tahir islam contributors",
   "product-overview": "product overview feature matrix telemetry live sync 3d escape game sathi voice guide",
   "architecture-diagrams": "system architecture diagram data flow svg pipeline 9 agents worker mcp",
   "tech-stack-api": "tech stack nextjs threejs katex cloudflare worker api endpoints ocr vision grade tutor tts generate game mcp servers 22 tools",
   "data-layer": "curriculum data layer nctb openstax cc by 4.0 bijoy legacy ocr rag vector 0.14 abstention mathjs explorer diya arin tasnim",
-  "ai-layer": "9 agents profiler retriever difficulty controller bloom latency 3.5s 14s socratic khata pdf to 3d blueprint",
+  "ai-layer": "9 agents profiler retriever difficulty controller bloom latency 3.5s 14s socratic khata pdf to 3d blueprint spaced repetition",
   "rubric-traceability": "aibc 2026 challenge 3.1 ai teacher fde domain technical governance 30 35 35 rubric evaluation",
-  "security-rai": "security responsible ai pii redaction prompt injection minors privacy export delete memory bilingual parity",
-  "scalability-roadmap": "scalability roadmap kpis normalized gain retention changelog version 3.0 serverless edge",
+  "security-rai": "security responsible ai pii redaction prompt injection minors privacy export delete account memory bilingual parity",
+  "scalability-roadmap": "scalability roadmap analytics kpis normalized gain retention changelog version history 3.1 serverless edge",
 };
 
 const WORKER_ROUTES = [
@@ -447,6 +447,13 @@ export function DocsHubView() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4 text-xs">
+                    <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-1.5">
+                      <div className="font-semibold text-sm text-foreground">Executive Summary</div>
+                      <p className="text-muted-foreground leading-relaxed">
+                        Learnescape turns Class 1-12 textbooks and student-uploaded PDFs into interactive 3D escape missions guided by a 9-agent adaptive AI Teacher. Rather than treating every wrong click identically, Learnescape combines Bloom&apos;s Taxonomy (L1-L6), response-latency classification (`3.5s` slip vs `14s` fluency cutoff), grounded RAG (`0.14` abstention gate), Khata handwritten grading, and Sathi human-native Bangla voice coaching to deliver measurable normalized learning gains (`g`).
+                      </p>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
                         <div className="font-semibold text-sm text-foreground">1. The Problem</div>
@@ -461,15 +468,27 @@ export function DocsHubView() {
                         </p>
                       </div>
                       <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
-                        <div className="font-semibold text-sm text-foreground">3. Why Now &amp; Product Magic</div>
+                        <div className="font-semibold text-sm text-foreground">3. Why Now &amp; Product Demonstration</div>
                         <p className="text-muted-foreground leading-relaxed">
-                          Lightweight Gemini Flash-Lite / Flash models behind a Cloudflare Edge Worker + client-side Three.js allow rich 3D learning labs and custom PDF-to-3D generation on mid-range mobile phones with scale-to-zero fixed server costs.
+                          Lightweight Gemini Flash-Lite / Flash models behind a Cloudflare Edge Worker + client-side Three.js allow rich 3D learning labs and custom PDF-to-3D generation on mid-range mobile phones with scale-to-zero fixed server costs. Verify the full loop live at /demo and /app/escape/phy-c9-ch01.
                         </p>
                       </div>
                       <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
                         <div className="font-semibold text-sm text-foreground">4. Market Opportunity &amp; Honest Traction</div>
                         <p className="text-muted-foreground leading-relaxed">
-                          Initial beachhead: 37M+ Bangladeshi K-12 students and coaching batches, expanding across South Asia, MENA, and global ESL learners. Current status: Working pre-revenue production build with {chunksCount} indexed passages, {QUESTION_BANK.length} EN/BN items, and working 3D escape labs (isolated simulation benchmark only, no invented sales claimed).
+                          Initial beachhead: 37M+ Bangladeshi K-12 students and coaching batches, expanding across South Asia, MENA, and global ESL learners. Current status: Working pre-revenue production build with {chunksCount} indexed core passages (plus 1,366 full-book OCR chunks verified in docs/RAG-REPORT.md), {QUESTION_BANK.length} EN/BN items, and live 3D labs (no invented revenue or unverified pilots claimed).
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
+                        <div className="font-semibold text-sm text-foreground">5. Unique Advantage &amp; Go-To-Market (GTM)</div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Unfair moat: Bangla-first pedagogy + Bijoy legacy PDF OCR recovery + contextual latency adaptation + 3D spatial reinforcement. GTM Stage 1: Free student viral challenges &amp; coaching-batch pilots (using built-in join codes &amp; CSV exports); Stage 2: Institutional school licensing; Stage 3: Global Publisher MCP SDK.
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-1.5">
+                        <div className="font-semibold text-sm text-foreground">6. Long-Term Vision</div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Transform every textbook globally into an accessible, individualized 3D mastery world where no student falls behind because of language barriers, 50:1 class ratios, or ungrounded AI tools.
                         </p>
                       </div>
                     </div>
@@ -986,16 +1005,29 @@ export function DocsHubView() {
                       </div>
                     </div>
 
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
+                      <div className="font-semibold text-foreground">Analytics &amp; Educational Outcome KPIs Tracked</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-muted-foreground">
+                        <div><strong className="text-foreground">Normalized Gain (g):</strong> Pre Form A vs Post Form B `(post - pre)/(100 - pre)`.</div>
+                        <div><strong className="text-foreground">Fluency &amp; Latency:</strong> Contextual response-time tracking (`slip` vs `gap` discrimination).</div>
+                        <div><strong className="text-foreground">Retention &amp; Spacing:</strong> Priority review queue (`getDueReviewTopics`) &amp; misconception decay.</div>
+                        <div><strong className="text-foreground">Cohort Readiness:</strong> Join-code &amp; CSV exports ready; external school pilot count currently 0 (pending).</div>
+                      </div>
+                    </div>
+
                     <div className="rounded-xl border border-border bg-card p-3 space-y-1.5">
                       <div className="font-semibold text-foreground flex items-center gap-1.5">
                         <FileText className="h-3.5 w-3.5 text-primary" />
-                        <span>Verified Version Changelog</span>
+                        <span>Verified Version Changelog &amp; CMS Revision History</span>
                       </div>
                       <ul className="space-y-1 text-muted-foreground">
+                        <li><strong className="text-foreground">v3.2 (Dec 25, 2026):</strong> Security &amp; pedagogy hardening: salted credential digests, account deletion workflow, contextual reading-time latency bounds, spaced-repetition due queue, full runtime unit/AI/accessibility test suite, and complete /docs/aibc/* audit dossier.</li>
                         <li><strong className="text-foreground">v3.1 (Dec 25, 2026):</strong> Added full YC Pitch Deck, $100M ARR capacity scenario, Team Nexment Global roster, inline SVG architecture diagrams, search/PDF/Markdown export, Admin Docs schedule CMS, and `llms.txt` / `sitemap.xml` discovery.</li>
                         <li><strong className="text-foreground">v3.0 (Dec 25, 2026):</strong> Dynamic PDF/Image/Prompt-to-5-Station 3D Escape Game builder, Sathi Gemini Native Bangla TTS across all views, Class 1-12 platform framing.</li>
-                        <li><strong className="text-foreground">v2.5 (Dec 24, 2026):</strong> Escape the Science Lab 3D multi-room world, Physics Ch. 1 NCTB RAG chunks, Vernier caliper &amp; Creative Question engine.</li>
                       </ul>
+                      <div className="pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
+                        Active CMS Revision: v{cmsConfig.versionHistory?.[0]?.version ?? 1} ({cmsConfig.versionHistory?.[0]?.timestampIso}) - {cmsConfig.versionHistory?.[0]?.summary}
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

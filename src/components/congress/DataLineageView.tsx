@@ -92,6 +92,7 @@ export function DataLineageView() {
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search curriculum RAG chunks and test abstention"
                 placeholder="Type Physics/Chemistry query (e.g. 'molarity limiting reactant') or off-topic ('pizza')..."
                 className="max-w-lg text-xs"
               />

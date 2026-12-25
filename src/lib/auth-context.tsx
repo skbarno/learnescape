@@ -86,9 +86,16 @@ interface AuthContextType {
   loginAsDemoStudent: () => void;
   loginAsDemoAdmin: () => void;
   loginAsCustom: (profile: Partial<UserProfile>) => void;
-  registerAccount: (input: { email: string; password: string; role: UserRole }) => AuthResult;
+  registerAccount: (input: {
+    email: string;
+    password: string;
+    role: UserRole;
+    isUnder13?: boolean;
+    parentalConsentAccepted?: boolean;
+  }) => AuthResult;
   loginWithEmail: (email: string, password: string) => AuthResult;
   logout: () => void;
+  deleteAccount: () => void;
   updateUser: (updates: Partial<UserProfile>) => void;
   addReward: (xp: number, coins: number, masteryBoost?: number, completedIncrement?: number) => void;
   buyCharacter: (characterId: string, price: number) => boolean;
@@ -105,12 +112,46 @@ const AuthContext = createContext<AuthContextType>({
   registerAccount: () => ({ ok: false }),
   loginWithEmail: () => ({ ok: false }),
   logout: () => {},
+  deleteAccount: () => {},
   updateUser: () => {},
   addReward: () => {},
   buyCharacter: () => false,
   equipCharacter: () => {},
   isSuperAdmin: false,
 });
+
+function deriveSaltedCredentialDigest(salt: string, password: string): string {
+  // Iterative salted mixing (256 rounds) so plaintext passwords are never stored in localStorage.
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  const payload = `${salt}:${password}:learnescape-v2`;
+  for (let round = 0; round < 256; round++) {
+    for (let i = 0; i < payload.length; i++) {
+      const code = payload.charCodeAt(i);
+      h1 ^= code + round;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= code ^ ((round * 31) & 0xff);
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+  }
+  return `v2:${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+function generateSalt(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const buf = new Uint8Array(8);
+    crypto.getRandomValues(buf);
+    return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return Math.random().toString(16).slice(2, 18);
+}
+
+interface StoredAccountRecord {
+  salt?: string;
+  passwordHash?: string;
+  password?: string; // Legacy migration read-only
+  profile: UserProfile;
+}
 
 function sanitizeAvatarUrl(url?: string): string {
   if (!url) return "";
@@ -255,10 +296,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email,
     password,
     role,
+    isUnder13 = false,
+    parentalConsentAccepted = false,
   }: {
     email: string;
     password: string;
     role: UserRole;
+    isUnder13?: boolean;
+    parentalConsentAccepted?: boolean;
   }): AuthResult => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail || !normalizedEmail.includes("@")) {
@@ -267,10 +312,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (password.length < 6) {
       return { ok: false, error: "Password must be at least 6 characters." };
     }
+    if (isUnder13 && !parentalConsentAccepted) {
+      return { ok: false, error: "Parental consent is required for learners under 13." };
+    }
     const storeRaw = localStorage.getItem("l2s_registered_accounts");
-    const accounts: Record<string, { password: string; profile: UserProfile }> = storeRaw
-      ? JSON.parse(storeRaw)
-      : {};
+    const accounts: Record<string, StoredAccountRecord> = storeRaw ? JSON.parse(storeRaw) : {};
 
     if (accounts[normalizedEmail]) {
       return { ok: false, error: "An account with this email already exists." };
@@ -292,11 +338,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       rankTier: "নবীন অভিযাত্রী",
       unlockedCharacterIds: ["aria-vanguard"],
       equippedCharacterId: "aria-vanguard",
+      isUnder13,
+      parentalConsentAccepted: isUnder13 ? parentalConsentAccepted : true,
       hasCompletedOnboarding: false,
     });
     const newUser = consumeGuestProgressForProfile(rawNewUser);
 
-    accounts[normalizedEmail] = { password, profile: newUser };
+    const salt = generateSalt();
+    accounts[normalizedEmail] = {
+      salt,
+      passwordHash: deriveSaltedCredentialDigest(salt, password),
+      profile: newUser,
+    };
     localStorage.setItem("l2s_registered_accounts", JSON.stringify(accounts));
     saveUser(newUser);
     return { ok: true, user: newUser };
@@ -312,27 +365,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const storeRaw = localStorage.getItem("l2s_registered_accounts");
-    const accounts: Record<string, { password: string; profile: UserProfile }> = storeRaw
-      ? JSON.parse(storeRaw)
-      : {};
+    const accounts: Record<string, StoredAccountRecord> = storeRaw ? JSON.parse(storeRaw) : {};
     const record = accounts[normalizedEmail];
     if (!record) {
       return { ok: false, error: "No account found for this email. Sign up or use a demo account." };
     }
-    if (record.password !== password) {
+
+    let valid = false;
+    if (record.salt && record.passwordHash) {
+      valid = deriveSaltedCredentialDigest(record.salt, password) === record.passwordHash;
+    } else if (record.password) {
+      // One-time transparent migration from legacy plaintext entry
+      valid = record.password === password;
+      if (valid) {
+        const salt = generateSalt();
+        accounts[normalizedEmail] = {
+          salt,
+          passwordHash: deriveSaltedCredentialDigest(salt, password),
+          profile: record.profile,
+        };
+      }
+    }
+
+    if (!valid) {
       return { ok: false, error: "Incorrect password. Please try again." };
     }
 
     const mergedProfile = consumeGuestProgressForProfile(record.profile);
     if (mergedProfile !== record.profile) {
       accounts[normalizedEmail].profile = mergedProfile;
-      localStorage.setItem("l2s_registered_accounts", JSON.stringify(accounts));
     }
+    localStorage.setItem("l2s_registered_accounts", JSON.stringify(accounts));
     saveUser(mergedProfile);
     return { ok: true, user: mergedProfile };
   };
 
   const logout = () => saveUser(null);
+
+  const deleteAccount = () => {
+    if (typeof window !== "undefined") {
+      try {
+        if (user?.email) {
+          const storeRaw = localStorage.getItem("l2s_registered_accounts");
+          if (storeRaw) {
+            const accounts: Record<string, StoredAccountRecord> = JSON.parse(storeRaw);
+            delete accounts[user.email.toLowerCase()];
+            localStorage.setItem("l2s_registered_accounts", JSON.stringify(accounts));
+          }
+        }
+        localStorage.removeItem("learnescape_real_memory_v1");
+        localStorage.removeItem("learnescape_cohort_pilot_records_v1");
+        localStorage.removeItem(GUEST_PROGRESS_KEY);
+        localStorage.removeItem(GUEST_MERGED_NOTICE_KEY);
+      } catch {}
+    }
+    saveUser(null);
+  };
 
   const updateUser = (updates: Partial<UserProfile>) => {
     if (!user) return;
@@ -424,6 +512,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerAccount,
         loginWithEmail,
         logout,
+        deleteAccount,
         updateUser,
         addReward,
         buyCharacter,

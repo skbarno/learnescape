@@ -158,7 +158,7 @@ function AdminWorkspaceInner() {
   const [docsCms, setDocsCms] = useState<DocsCmsConfig>(loadDocsCmsConfig);
 
   const handleSaveDocsCms = (nextCfg: DocsCmsConfig, message = "Saved /docs settings") => {
-    const saved = saveDocsCmsConfig(nextCfg);
+    const saved = saveDocsCmsConfig(nextCfg, message);
     setDocsCms(saved);
     toast({ title: message, variant: "success" });
   };
@@ -789,6 +789,7 @@ function AdminWorkspaceInner() {
           {(() => {
             const evalState = evaluateDocsAccess(docsCms, false);
             return (
+              <div className="space-y-4">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <Card>
                   <CardHeader>
@@ -799,7 +800,7 @@ function AdminWorkspaceInner() {
                       </Badge>
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Toggle /docs public visibility ON/OFF or configure start and end date/time availability windows.
+                      Toggle /docs public visibility ON/OFF or configure start and end date/time availability windows. Note: In this static export, CMS changes apply to the local preview browser (non-authoritative demo control).
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4 text-xs">
@@ -981,6 +982,20 @@ function AdminWorkspaceInner() {
                     })}
                   </CardContent>
                 </Card>
+              </div>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Docs CMS Revision History</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-1.5 text-xs text-muted-foreground max-h-40 overflow-y-auto">
+                  {(docsCms.versionHistory || []).map((rev) => (
+                    <div key={`${rev.version}-${rev.timestampIso}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-1">
+                      <span className="font-mono text-foreground">v{rev.version}: {rev.summary}</span>
+                      <span className="font-mono text-[11px]">{rev.timestampIso}</span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
               </div>
             );
           })()}

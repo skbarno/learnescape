@@ -59,7 +59,13 @@ function SignupFormInner() {
       return;
     }
 
-    const res = registerAccount({ email, password, role: "student" });
+    const res = registerAccount({
+      email,
+      password,
+      role: "student",
+      isUnder13,
+      parentalConsentAccepted: isUnder13 ? parentalConsent : true,
+    });
     if (!res.ok) {
       setError(res.error || (language === "bn" ? "নিবন্ধন সম্পন্ন হয়নি।" : "Registration failed."));
       return;

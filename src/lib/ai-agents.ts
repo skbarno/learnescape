@@ -37,14 +37,18 @@ export function runGuardrailAgent(input: string): {
   const flags: string[] = [];
   let text = input;
 
-  // Detect and mask emails or phone numbers
+  // Detect and mask emails, BD phone numbers, and 10/13/17-digit NID numbers
   if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-z]{2,}/i.test(text)) {
     flags.push("pii_email_redacted");
     text = text.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-z]{2,}/gi, "[REDACTED_EMAIL]");
   }
-  if (/(?:\+?88)?01[3-9]\d{8}\b/.test(text)) {
+  if (/(?:\+?880|0)1[3-9]\d{8}\b/.test(text)) {
     flags.push("pii_phone_redacted");
-    text = text.replace(/(?:\+?88)?01[3-9]\d{8}\b/g, "[REDACTED_PHONE]");
+    text = text.replace(/(?:\+?880|0)1[3-9]\d{8}\b/g, "[REDACTED_PHONE]");
+  }
+  if (/\b(?:\d{10}|\d{13}|\d{17})\b/.test(text)) {
+    flags.push("pii_nid_redacted");
+    text = text.replace(/\b(?:\d{10}|\d{13}|\d{17})\b/g, "[REDACTED_ID]");
   }
 
   // Prompt injection patterns
@@ -53,7 +57,7 @@ export function runGuardrailAgent(input: string): {
   const hasInjection = injectionRe.test(text);
   if (hasInjection) flags.push("prompt_injection_blocked");
 
-  const unsafeRe = /(self-harm|weapon|explicit|bomb\s+making)/i;
+  const unsafeRe = /(self-harm|suicide|weapon|explicit|bomb\s+making|malware)/i;
   const hasUnsafe = unsafeRe.test(text);
   if (hasUnsafe) flags.push("safety_policy_blocked");
 
@@ -75,11 +79,53 @@ export function runGuardrailAgent(input: string): {
   };
 }
 
+export function computeContextualLatencyBounds(opts?: {
+  promptWordCount?: number;
+  bloomLevel?: BloomTier;
+  extendedTime?: boolean;
+}): { slipMs: number; fluencyMs: number; note: string } {
+  const words = Math.max(0, opts?.promptWordCount ?? 0);
+  const readingExtraMs = words > 20 ? Math.min(8000, (words - 20) * 180) : 0;
+  const cognitiveExtraMs = opts?.bloomLevel && opts.bloomLevel >= 4 ? (opts.bloomLevel - 3) * 1500 : 0;
+  const scale = opts?.extendedTime ? 1.5 : 1.0;
+
+  return {
+    slipMs: Math.round(LATENCY_SLIP_MS * scale),
+    fluencyMs: Math.round((LATENCY_FLUENCY_MS + readingExtraMs + cognitiveExtraMs) * scale),
+    note: `slip=${Math.round(LATENCY_SLIP_MS * scale)}ms, fluency=${Math.round((LATENCY_FLUENCY_MS + readingExtraMs + cognitiveExtraMs) * scale)}ms`,
+  };
+}
+
+/** Spaced Repetition & Retrieval Practice Scheduler */
+export function getDueReviewTopics(memory: LearnerMemory): {
+  topicId: string;
+  priorityScore: number;
+  reason: string;
+}[] {
+  return Object.values(memory.topicStates)
+    .map((state) => {
+      const gapScore = Math.max(0, 100 - state.masteryPct);
+      const misconceptionBoost = state.misconceptionTags.length * 15;
+      const untestedBoost = state.attempts === 0 ? 10 : 0;
+      const priorityScore = gapScore + misconceptionBoost + untestedBoost;
+      const reason =
+        state.misconceptionTags.length > 0
+          ? `Active misconception (${state.misconceptionTags[0]}) & mastery ${state.masteryPct}%`
+          : state.attempts === 0
+          ? "Diagnostic retrieval baseline needed"
+          : `Consolidate retrieval fluency (${state.masteryPct}% mastery)`;
+      return { topicId: state.topicId, priorityScore, reason };
+    })
+    .sort((a, b) => b.priorityScore - a.priorityScore);
+}
+
 /** Agent 3: DifficultyController (Strict 4-Quadrant Bloom + Latency Policy) */
 export function runDifficultyControllerAgent(params: {
   currentBloom: BloomTier;
   correct: boolean;
   latencyMs: number;
+  promptWordCount?: number;
+  extendedTime?: boolean;
 }): {
   nextBloom: BloomTier;
   quadrant: AdaptationQuadrant;
@@ -93,8 +139,16 @@ export function runDifficultyControllerAgent(params: {
   const t0 = performance.now();
   const { currentBloom, correct, latencyMs } = params;
   const sec = (latencyMs / 1000).toFixed(1);
+  const bounds =
+    params.promptWordCount !== undefined || params.extendedTime
+      ? computeContextualLatencyBounds({
+          promptWordCount: params.promptWordCount,
+          bloomLevel: currentBloom,
+          extendedTime: params.extendedTime,
+        })
+      : { slipMs: LATENCY_SLIP_MS, fluencyMs: LATENCY_FLUENCY_MS, note: "default thresholds" };
 
-  if (correct && latencyMs <= LATENCY_FLUENCY_MS) {
+  if (correct && latencyMs <= bounds.fluencyMs) {
     const nextBloom = Math.min(6, currentBloom + 1) as BloomTier;
     const reasonEn =
       nextBloom > currentBloom
@@ -124,13 +178,13 @@ export function runDifficultyControllerAgent(params: {
     };
   }
 
-  if (correct && latencyMs > LATENCY_FLUENCY_MS) {
+  if (correct && latencyMs > bounds.fluencyMs) {
     return {
       nextBloom: currentBloom,
       quadrant: "slow_correct",
       misconceptionTag: "high_cognitive_load",
-      reasonEn: `Correct, but took ${sec}s (>14s threshold): holding at Bloom ${currentBloom} (${BLOOM_MAP[currentBloom].name}) to build fluency.`,
-      reasonBn: `সঠিক উত্তর, তবে সময় লেগেছে ${sec}s (>14s): দক্ষতা দৃঢ় করতে স্তর ${currentBloom} রাখা হয়েছে।`,
+      reasonEn: `Correct, but took ${sec}s (>${(bounds.fluencyMs / 1000).toFixed(1)}s threshold): holding at Bloom ${currentBloom} (${BLOOM_MAP[currentBloom].name}) to build fluency.`,
+      reasonBn: `সঠিক উত্তর, তবে সময় লেগেছে ${sec}s: দক্ষতা দৃঢ় করতে স্তর ${currentBloom} রাখা হয়েছে।`,
       showHintPrompt: false,
       reteachRecommended: false,
       trace: {
@@ -144,12 +198,12 @@ export function runDifficultyControllerAgent(params: {
     };
   }
 
-  if (!correct && latencyMs <= LATENCY_SLIP_MS) {
+  if (!correct && latencyMs <= bounds.slipMs) {
     return {
       nextBloom: currentBloom,
       quadrant: "fast_wrong_slip",
       misconceptionTag: "probable_slip_or_guess",
-      reasonEn: `Fast miss (${sec}s <= 3.5s): flagged as probable slip/guess. Staying at Bloom ${currentBloom} with a targeted hint instead of dropping difficulty.`,
+      reasonEn: `Fast miss (${sec}s <= ${(bounds.slipMs / 1000).toFixed(1)}s): flagged as probable slip/guess. Staying at Bloom ${currentBloom} with a targeted hint instead of dropping difficulty.`,
       reasonBn: `খুব দ্রুত ভুল উত্তর (${sec}s): এটি অসতর্ক ভুল বা অনুমান হিসেবে চিহ্নিত। স্তর না কমিয়ে ক্লু দেওয়া হচ্ছে।`,
       showHintPrompt: true,
       reteachRecommended: false,

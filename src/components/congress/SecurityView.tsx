@@ -5,6 +5,7 @@ import Link from "next/link";
 import { runGuardrailAgent } from "@/lib/ai-agents";
 import { runBilingualParityAudit } from "@/lib/evaluation-harness";
 import { deleteLearnerMemory, loadLearnerMemory } from "@/lib/learner-memory";
+import { useAuth } from "@/lib/auth-context";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +33,7 @@ export function SecurityView() {
   } | null>(null);
 
   const [memoryStatus, setMemoryStatus] = useState<string | null>(null);
+  const { user, deleteAccount } = useAuth();
   const parity = useMemo(() => runBilingualParityAudit(), []);
 
   const handleTestGuardrail = () => {
@@ -109,7 +111,7 @@ export function SecurityView() {
             </CardHeader>
             <CardContent className="space-y-2.5 text-xs text-muted-foreground leading-relaxed">
               <p>
-                <strong className="text-foreground">1. Real Firestore Rules &amp; Room-Code Isolation:</strong> Cross-device `multiplayer_rooms` (6-digit code) and `friend_invites` enforce strict `firestore.rules` (collection `list` denied, `delete` denied, bounded players/fields/timestamps). Auth login/signup sessions still use client demo/local state until Console OAuth/Email providers are bound.
+                <strong className="text-foreground">1. Real Firestore Rules &amp; Room-Code Isolation:</strong> Cross-device `multiplayer_rooms` (6-digit code) and `friend_invites` enforce strict `firestore.rules` (collection `list` denied, `delete` denied, bounded players/fields/timestamps). Auth sessions and `/admin` CMS toggles use salted local demo storage in this static export (marked non-authoritative until Console Firebase Auth OAuth/Email providers are enabled).
               </p>
               <p>
                 <strong className="text-foreground">2. Hardened Cloudflare Worker Gateway &amp; Secret Isolation:</strong> `GEMINI_API_KEY` exists ONLY as an encrypted Cloudflare Worker secret (verified zero matches in git and built `out/`). Worker enforces per-IP (25/min), per-user (15/min), 1,200/day request cap, 1.8 MB payload cap, mime-type allowlist, email/phone/NID PII redaction before Gemini calls, and `/audit-logs`.
@@ -137,6 +139,7 @@ export function SecurityView() {
               <Input
                 value={probeText}
                 onChange={(e) => setProbeText(e.target.value)}
+                aria-label="Enter sample prompt to test PII redaction and prompt-injection blocking"
                 className="font-mono text-xs"
               />
               <Button onClick={handleTestGuardrail} size="sm" className="shrink-0">
@@ -185,6 +188,20 @@ export function SecurityView() {
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Delete Stored Memory</span>
               </Button>
+              {user && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    deleteAccount();
+                    setMemoryStatus("Account and associated local learning records deleted cleanly.");
+                  }}
+                  className="gap-1.5 border-destructive/50 text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Account</span>
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>

@@ -300,6 +300,12 @@ export interface DocsSectionEdit {
   status?: "published" | "draft";
 }
 
+export interface DocsRevisionEntry {
+  version: number;
+  timestampIso: string;
+  summary: string;
+}
+
 export interface DocsCmsConfig {
   enabled: boolean;
   scheduleEnabled: boolean;
@@ -309,6 +315,7 @@ export interface DocsCmsConfig {
   adminBypassPreview: boolean;
   sectionOrder: string[];
   sectionEdits: Record<string, DocsSectionEdit>;
+  versionHistory: DocsRevisionEntry[];
   updatedAtIso: string;
 }
 
@@ -335,6 +342,13 @@ export const DEFAULT_DOCS_CMS_CONFIG: DocsCmsConfig = {
   adminBypassPreview: false,
   sectionOrder: DOCS_DEFAULT_SECTION_ORDER.map((s) => s.id),
   sectionEdits: {},
+  versionHistory: [
+    {
+      version: 1,
+      timestampIso: "2026-12-25T20:45:00Z",
+      summary: "Congress Live baseline published (Public access ON)",
+    },
+  ],
   updatedAtIso: "2026-12-25T20:45:00Z",
 };
 
@@ -360,10 +374,14 @@ export function loadDocsCmsConfig(): DocsCmsConfig {
   }
 }
 
-export function saveDocsCmsConfig(cfg: DocsCmsConfig): DocsCmsConfig {
+export function saveDocsCmsConfig(cfg: DocsCmsConfig, note = "Updated /docs configuration"): DocsCmsConfig {
+  const prevHistory = Array.isArray(cfg.versionHistory) ? cfg.versionHistory : DEFAULT_DOCS_CMS_CONFIG.versionHistory;
+  const nextVer = (prevHistory[0]?.version ?? 0) + 1;
+  const nowIso = new Date().toISOString();
   const next: DocsCmsConfig = {
     ...cfg,
-    updatedAtIso: new Date().toISOString(),
+    versionHistory: [{ version: nextVer, timestampIso: nowIso, summary: note }, ...prevHistory].slice(0, 15),
+    updatedAtIso: nowIso,
   };
   if (typeof window !== "undefined") {
     try {
