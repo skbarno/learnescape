@@ -93,6 +93,7 @@ const evalMod = loadTsModule("@/lib/evaluation-harness");
 const bijoyMod = loadTsModule("@/lib/pdf-bijoy-detector");
 const docsCmsMod = loadTsModule("@/lib/docs-cms");
 const pilotMod = loadTsModule("@/lib/pilot-evidence");
+const tValMod = loadTsModule("@/lib/teacher-validation");
 
 // 1. Adaptive 4-Quadrant & Contextual Latency Tests
 runCheck("4-Quadrant Q1 Fast+Correct escalation", "Adaptive Engine", () => {
@@ -360,6 +361,121 @@ runCheck("10-event pilot telemetry aggregator & pseudonymous PII IDs", "Pilot Te
   assert.equal(agg.countsByEvent.user_engaged, 1);
   assert.equal(agg.returningUsersRatePct, 100);
   return "10 canonical events, pseudonym format & aggregation verified";
+});
+
+// Install isolated in-memory window/localStorage shim strictly for Teacher Validation checks
+const _memStore = new Map();
+globalThis.window = globalThis;
+globalThis.localStorage = {
+  getItem: (k) => (_memStore.has(k) ? _memStore.get(k) : null),
+  setItem: (k, v) => _memStore.set(k, String(v)),
+  removeItem: (k) => _memStore.delete(k),
+};
+
+runCheck("Teacher Validation rubric blocks Critical approval, untested feature rating & preserves immutable comments", "Teacher Validation", () => {
+  const reg1 = tValMod.registerTeacherReviewer({
+    reviewerNumberHint: 1,
+    realNamePrivate: "Prof. Secret Name",
+    subjectExpertise: "Physics",
+    gradesTaught: "Class 9-10",
+    consentPrivateRecord: true,
+    consentPublicNameAttribution: false,
+  });
+  assert.equal(reg1.ok, true);
+  const tchr1 = reg1.profile.reviewerId;
+
+  // 1. Critical issue MUST block Approved status
+  const blockedCritical = tValMod.submitTeacherContentReview({
+    reviewerPseudoId: tchr1,
+    contentId: "phy-kin-pre-1",
+    subject: "Physics",
+    grade: "Class 9-10",
+    criteria: [{ criterionCode: "D", rating: 1, comment: "Wrong sign in key", suggestedCorrection: "Fix -u", severity: "Critical", criterionStatus: "Needs Attention" }],
+    reviewStatus: "Approved by Reviewer",
+    generalNotes: "Critical flaw",
+  });
+  assert.equal(blockedCritical.ok, false);
+
+  // 2. Submit as Needs Revision -> creates immutable ISS-...
+  const savedRev = tValMod.submitTeacherContentReview({
+    reviewerPseudoId: tchr1,
+    contentId: "phy-kin-pre-1",
+    subject: "Physics",
+    grade: "Class 9-10",
+    criteria: [{ criterionCode: "D", rating: 1, comment: "Wrong sign in key", suggestedCorrection: "Fix -u", severity: "Critical", criterionStatus: "Needs Attention" }],
+    reviewStatus: "Needs Revision",
+    generalNotes: "Needs fix",
+  });
+  assert.equal(savedRev.ok, true);
+  assert.equal(savedRev.createdIssues.length, 1);
+  const issueId = savedRev.createdIssues[0].issueId;
+
+  // 3. Developer updates issue -> originalComment MUST NOT change
+  const upd = tValMod.updateTeacherIssueStatus({
+    issueId,
+    actor: "admin",
+    nextStatus: "Awaiting re-validation",
+    developerAction: "Updated equation sign",
+  });
+  assert.equal(upd.ok, true);
+  const updatedIssue = upd.issues.find((x) => x.issueId === issueId);
+  assert.equal(updatedIssue.originalComment, "Wrong sign in key");
+  assert.equal(updatedIssue.originalRating, 1);
+
+  // 4. Re-validation passes -> status Verified after correction
+  const reval = tValMod.reValidateTeacherIssue({
+    issueId,
+    reReviewerPseudoId: tchr1,
+    newRating: 5,
+    comment: "Sign fixed cleanly",
+    passed: true,
+  });
+  assert.equal(reval.ok, true);
+  assert.equal(reval.issues[0].status, "Verified after correction");
+
+  // 5. Untested feature rating MUST be rejected
+  const untestedBlocked = tValMod.submitTeacherAppReview({
+    reviewerPseudoId: tchr1,
+    testedFeatures: ["nav_usability"],
+    criteria: [{ criterionCode: "APP-09", rating: 5, comment: "Looks good", suggestedCorrection: "", severity: "None", criterionStatus: "Satisfactory" }],
+    overallStatus: "Needs Revision",
+    generalNotes: "Partial",
+  });
+  assert.equal(untestedBlocked.ok, false);
+
+  // 6. Privacy-safe summary MUST NOT leak non-consented private teacher name
+  const pubSummary = tValMod.buildPublicTeacherValidationSummary();
+  assert.equal(pubSummary.approvedNamedEndorsements.length, 0);
+  assert.equal(pubSummary.verifiedAfterCorrectionCount, 1);
+  return "Critical gate, tested-feature gate, immutable comment & privacy summary verified";
+});
+
+runCheck("Dual-teacher overlap agreement preserves unresolved Critical issues without averaging away", "Teacher Validation", () => {
+  const reg2 = tValMod.registerTeacherReviewer({
+    reviewerNumberHint: 2,
+    subjectExpertise: "Physics",
+    gradesTaught: "Class 9-10",
+    consentPrivateRecord: true,
+    consentPublicNameAttribution: false,
+  });
+  const tchr2 = reg2.profile.reviewerId;
+  tValMod.submitTeacherContentReview({
+    reviewerPseudoId: tchr2,
+    contentId: "phy-kin-pre-1",
+    subject: "Physics",
+    grade: "Class 9-10",
+    criteria: [{ criterionCode: "D", rating: 4, comment: "Looks fine now", suggestedCorrection: "", severity: "None", criterionStatus: "Satisfactory" }],
+    reviewStatus: "Ready Pending Overlap",
+    generalNotes: "Second independent check",
+  });
+  const overlaps = tValMod.computeOverlappingAgreement(
+    tValMod.loadTeacherContentReviews(),
+    tValMod.loadTeacherIssues()
+  );
+  assert.equal(overlaps.length, 1);
+  assert.equal(overlaps[0].reviewerIds.length, 2);
+  assert.equal(overlaps[0].disagreements.length, 1);
+  return "Dual-teacher overlap & disagreement computation verified";
 });
 
 console.log(

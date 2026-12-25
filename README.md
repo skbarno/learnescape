@@ -30,6 +30,7 @@
 | **Live Diagnostics & Audit** | [https://learnescape.web.app/audit](https://learnescape.web.app/audit) | Runs real-time health, parity, RAG abstention, and simulation isolation verification in-browser |
 | **Pilot Evidence & Analytics** | [https://learnescape.web.app/pilot-evidence](https://learnescape.web.app/pilot-evidence) | Separates founder-reported 40-user adoption metrics (`92.5%` engaged, `77.5%` lesson, `75%` pre+post, `85%` AI adaptive, `67.5%` returning) from live pseudonymous Firestore telemetry (`pilot_events`) & consent-gated feedback |
 | **Pilot Validation Report** | [https://learnescape.web.app/pilot-evidence/report](https://learnescape.web.app/pilot-evidence/report) | Formal printable dossier with methodology, matched-score status disclosure, limitations, and PDF/CSV/JSON exports |
+| **Teacher Validation Portal** | [https://learnescape.web.app/teacher-validation](https://learnescape.web.app/teacher-validation) | Privacy-safe public aggregate dashboard + 2-3 real teacher Content (`A-J`) & Live-Tested App (`13` criteria) validation, `ISS-...` audit trail, & re-validation |
 | **AI Crawler / Bot Summaries** | [`/llms.txt`](https://learnescape.web.app/llms.txt) / [`/llms-full.txt`](https://learnescape.web.app/llms-full.txt) / [`/sitemap.xml`](https://learnescape.web.app/sitemap.xml) | Machine-readable structured index built specifically for automated Congress AI evaluation agents |
 
 ---

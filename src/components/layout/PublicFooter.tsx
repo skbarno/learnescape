@@ -99,6 +99,11 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/teacher-validation" className="hover:text-foreground transition-colors">
+                  Teacher Validation
+                </Link>
+              </li>
+              <li>
                 <Link href="/pitchdeck" className="hover:text-foreground transition-colors">
                   Pitch Deck
                 </Link>

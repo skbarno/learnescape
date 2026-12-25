@@ -19,6 +19,16 @@ rules_version = '2';
 // - `public_testimonials` exposes ONLY admin-approved testimonials with
 //   `publishConsent == true` (`approved == true` for public reads). Client
 //   writes require `isAdmin()` + `publishConsent == true`.
+// - `teacher_reviewers` stores private teacher reviewer profiles (no raw
+//   email/phone allowed); only `create` (with `consentPrivateRecord == true`)
+//   is open for intake, while `get`/`list`/`update`/`delete` require `isAdmin()`.
+// - `teacher_content_reviews` and `teacher_app_reviews` are immutable,
+//   admin-readable-only structured rubric submissions (`update`/`delete` denied).
+// - `teacher_issues` stores issue tracking + immutable original teacher
+//   feedback (`originalRating`, `originalComment`, etc. locked on `update`);
+//   `get`/`list`/`update` require `isAdmin()`, `delete` is denied.
+// - `teacher_validation_public` exposes ONLY the privacy-safe `summary` doc
+//   (`get` only for `docId == 'summary'`, `list` denied, admin-only writes).
 //
 // Collection: multiplayer_rooms
 // Document ID: {roomCode} matching ^[0-9]{6}$ (6-digit room capability code)
@@ -95,6 +105,85 @@ rules_version = '2';
 //   - approved: bool (required; only approved == true is publicly readable)
 //   - createdAt: int (required, >= 0, epoch timestamp in ms, immutable)
 //   Note: NO email, phone, or real name fields permitted.
+//
+// Collection: teacher_reviewers
+// Document ID: {reviewerId} matching ^tchr_[A-Za-z0-9_-]{2,24}$
+// Fields:
+//   - reviewerId: string (required, must equal path reviewerId, immutable)
+//   - subjectExpertise: string (required, 1..120 chars)
+//   - gradesTaught: string (required, 1..64 chars)
+//   - consentPrivateRecord: bool (required, must be true)
+//   - createdAt: int (required, >= 0, epoch timestamp in ms, immutable)
+//   - experienceYears: int (optional, 0..70)
+//   - teachingExperienceYears: int (optional, 0..70)
+//   - qualifications: string (optional, 0..160 chars)
+//   - institution: string (optional, 0..120 chars)
+//   - institutionPrivate: string (optional, 0..120 chars)
+//   - realNamePrivate: string (optional, 1..80 chars)
+//   - reviewDate: string (optional, 8..32 chars)
+//   - consentPublicAttribution: bool (optional)
+//   - consentPublicNameAttribution: bool (optional)
+//   Note: NO email or phone fields permitted.
+//
+// Collection: teacher_content_reviews
+// Document ID: {reviewId} matching ^tcr_[A-Za-z0-9_-]{6,48}$
+// Fields:
+//   - reviewId: string (required, must equal path reviewId, immutable)
+//   - reviewerPseudoId: string (required, matches ^tchr_[A-Za-z0-9_-]{2,24}$)
+//   - contentId: string (required, 1..64 chars)
+//   - subject: string (required, 1..64 chars)
+//   - reviewStatus: string (required, enum: 'Needs Revision' | 'Ready Pending Overlap' | 'Approved by Reviewer')
+//   - overallSeverity: string (required, enum: 'None' | 'Low' | 'Medium' | 'High' | 'Critical')
+//   - criteriaRatings: map (required, 1..12 entries)
+//   - createdAt: int (required, >= 0, epoch timestamp in ms)
+//   - grade: string (optional, 1..32 chars)
+//   - generalNotes: string (optional, 0..1200 chars)
+//   - criteriaComments: map (optional, 0..12 entries)
+//   - criteria: list (optional, 0..12 items)
+//   Rule: If overallSeverity == 'Critical', reviewStatus != 'Approved by Reviewer'.
+//
+// Collection: teacher_app_reviews
+// Document ID: {reviewId} matching ^tar_[A-Za-z0-9_-]{6,48}$
+// Fields:
+//   - reviewId: string (required, must equal path reviewId, immutable)
+//   - reviewerPseudoId: string (required, matches ^tchr_[A-Za-z0-9_-]{2,24}$)
+//   - testedFeatures: list (required, 1..20 items)
+//   - overallStatus: string (required, enum: 'Needs Revision' | 'Approved')
+//   - createdAt: int (required, >= 0, epoch timestamp in ms)
+//   - overallSeverity: string (optional, enum: 'None' | 'Low' | 'Medium' | 'High' | 'Critical')
+//   - criteriaRatings: map (optional, 1..20 entries)
+//   - criteria: list (optional, 0..20 items)
+//   - generalNotes: string (optional, 0..1200 chars)
+//   Rule: If overallSeverity == 'Critical', overallStatus != 'Approved'.
+//
+// Collection: teacher_issues
+// Document ID: {issueId} matching ^ISS-[A-Za-z0-9_-]{4,40}$
+// Fields:
+//   - issueId: string (required, must equal path issueId, immutable)
+//   - reviewerPseudoId: string (required, matches ^tchr_[A-Za-z0-9_-]{2,24}$, immutable)
+//   - targetId: string (required, 1..64 chars, immutable)
+//   - criterion: string (required, 1..80 chars, immutable)
+//   - originalRating: int (1..5) or 'N/A' (required, immutable)
+//   - originalComment: string (required, 0..1200 chars, immutable)
+//   - severity: string (required, enum: 'Low' | 'Medium' | 'High' | 'Critical', immutable)
+//   - status: string (required, 'Submitted' on create; workflow enum on update)
+//   - createdAt: int (required, >= 0, epoch timestamp in ms, immutable)
+//   - sourceType: string (optional, enum: 'content' | 'application')
+//   - sourceReviewId: string (optional, 1..64 chars)
+//   - suggestedChange: string (optional, 0..1200 chars)
+//   - developerAction: string (optional, 0..1200 chars)
+//   - resolutionDate: string | null (optional, 0..32 chars)
+//   - reValidation: map | null (optional, <= 8 entries)
+//   - auditTrail: list (optional, 0..50 items)
+//
+// Collection: teacher_validation_public
+// Document ID: 'summary'
+// Fields:
+//   - updatedAt: int (required, >= 0, epoch timestamp in ms)
+//   - participatingReviewersCount: int (required, >= 0)
+//   - issuesIdentifiedCount: int (required, >= 0)
+//   - issuesResolvedCount: int (required, >= 0)
+//   - Optional aggregate counters/metadata (no emails, phones, privateComments, rawReviews)
 //
 // ============================================================================
 
@@ -185,6 +274,34 @@ service cloud.firestore {
 
     function isValidRating(val) {
       return val is int && val >= 1 && val <= 5;
+    }
+
+    function isValidTeacherReviewerId(reviewerId) {
+      return reviewerId is string && reviewerId.matches('^tchr_[A-Za-z0-9_-]{2,24}$');
+    }
+
+    function isValidTeacherContentReviewId(reviewId) {
+      return reviewId is string && reviewId.matches('^tcr_[A-Za-z0-9_-]{6,48}$');
+    }
+
+    function isValidTeacherAppReviewId(reviewId) {
+      return reviewId is string && reviewId.matches('^tar_[A-Za-z0-9_-]{6,48}$');
+    }
+
+    function isValidTeacherIssueId(issueId) {
+      return issueId is string && issueId.matches('^ISS-[A-Za-z0-9_-]{4,40}$');
+    }
+
+    function isValidRatingOrNA(val) {
+      return isValidRating(val) || (val is string && val == 'N/A');
+    }
+
+    function isValidSeverityOrNone(val) {
+      return val is string && val in ['None', 'Low', 'Medium', 'High', 'Critical'];
+    }
+
+    function isValidIssueSeverity(val) {
+      return val is string && val in ['Low', 'Medium', 'High', 'Critical'];
     }
 
     // ========================================================================
@@ -420,6 +537,295 @@ service cloud.firestore {
         data.createdAt >= 0;
     }
 
+    function isValidTeacherReviewer(data, reviewerId) {
+      let requiredFields = [
+        'reviewerId',
+        'subjectExpertise',
+        'gradesTaught',
+        'consentPrivateRecord',
+        'createdAt'
+      ];
+      let allowedFields = [
+        'reviewerId',
+        'realNamePrivate',
+        'experienceYears',
+        'teachingExperienceYears',
+        'subjectExpertise',
+        'gradesTaught',
+        'qualifications',
+        'institution',
+        'institutionPrivate',
+        'reviewDate',
+        'consentPrivateRecord',
+        'consentPublicAttribution',
+        'consentPublicNameAttribution',
+        'createdAt'
+      ];
+
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isValidTeacherReviewerId(reviewerId) &&
+        data.reviewerId is string &&
+        data.reviewerId == reviewerId &&
+        isBoundedString(data.subjectExpertise, 1, 120) &&
+        isBoundedString(data.gradesTaught, 1, 64) &&
+        data.consentPrivateRecord is bool &&
+        data.consentPrivateRecord == true &&
+        data.createdAt is int &&
+        data.createdAt >= 0 &&
+        (!('realNamePrivate' in data) || isBoundedString(data.realNamePrivate, 1, 80)) &&
+        (!('experienceYears' in data) || (data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 70)) &&
+        (!('teachingExperienceYears' in data) || (data.teachingExperienceYears is int && data.teachingExperienceYears >= 0 && data.teachingExperienceYears <= 70)) &&
+        (!('qualifications' in data) || isBoundedString(data.qualifications, 0, 160)) &&
+        (!('institution' in data) || isBoundedString(data.institution, 0, 120)) &&
+        (!('institutionPrivate' in data) || isBoundedString(data.institutionPrivate, 0, 120)) &&
+        (!('reviewDate' in data) || isBoundedString(data.reviewDate, 8, 32)) &&
+        (!('consentPublicAttribution' in data) || data.consentPublicAttribution is bool) &&
+        (!('consentPublicNameAttribution' in data) || data.consentPublicNameAttribution is bool);
+    }
+
+    function isValidTeacherContentReview(data, reviewId) {
+      let requiredFields = [
+        'reviewId',
+        'reviewerPseudoId',
+        'contentId',
+        'subject',
+        'reviewStatus',
+        'overallSeverity',
+        'criteriaRatings',
+        'createdAt'
+      ];
+      let allowedFields = [
+        'reviewId',
+        'reviewerPseudoId',
+        'contentId',
+        'subject',
+        'grade',
+        'reviewStatus',
+        'overallSeverity',
+        'criteriaRatings',
+        'criteriaComments',
+        'criteria',
+        'generalNotes',
+        'createdAt'
+      ];
+
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isValidTeacherContentReviewId(reviewId) &&
+        data.reviewId is string &&
+        data.reviewId == reviewId &&
+        isValidTeacherReviewerId(data.reviewerPseudoId) &&
+        isBoundedString(data.contentId, 1, 64) &&
+        isBoundedString(data.subject, 1, 64) &&
+        data.reviewStatus is string &&
+        data.reviewStatus in ['Needs Revision', 'Ready Pending Overlap', 'Approved by Reviewer'] &&
+        isValidSeverityOrNone(data.overallSeverity) &&
+        !(data.overallSeverity == 'Critical' && data.reviewStatus == 'Approved by Reviewer') &&
+        data.criteriaRatings is map &&
+        data.criteriaRatings.size() >= 1 &&
+        data.criteriaRatings.size() <= 12 &&
+        data.createdAt is int &&
+        data.createdAt >= 0 &&
+        (!('grade' in data) || isBoundedString(data.grade, 1, 32)) &&
+        (!('generalNotes' in data) || isBoundedString(data.generalNotes, 0, 1200)) &&
+        (!('criteriaComments' in data) || (data.criteriaComments is map && data.criteriaComments.size() <= 12)) &&
+        (!('criteria' in data) || (data.criteria is list && data.criteria.size() <= 12));
+    }
+
+    function isValidTeacherAppReview(data, reviewId) {
+      let requiredFields = [
+        'reviewId',
+        'reviewerPseudoId',
+        'testedFeatures',
+        'overallStatus',
+        'createdAt'
+      ];
+      let allowedFields = [
+        'reviewId',
+        'reviewerPseudoId',
+        'testedFeatures',
+        'overallStatus',
+        'overallSeverity',
+        'criteriaRatings',
+        'criteria',
+        'generalNotes',
+        'createdAt'
+      ];
+
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isValidTeacherAppReviewId(reviewId) &&
+        data.reviewId is string &&
+        data.reviewId == reviewId &&
+        isValidTeacherReviewerId(data.reviewerPseudoId) &&
+        data.testedFeatures is list &&
+        data.testedFeatures.size() >= 1 &&
+        data.testedFeatures.size() <= 20 &&
+        isBoundedString(data.testedFeatures[0], 1, 64) &&
+        data.overallStatus is string &&
+        data.overallStatus in ['Needs Revision', 'Approved'] &&
+        (!('overallSeverity' in data) || (
+          isValidSeverityOrNone(data.overallSeverity) &&
+          !(data.overallSeverity == 'Critical' && data.overallStatus == 'Approved')
+        )) &&
+        data.createdAt is int &&
+        data.createdAt >= 0 &&
+        (!('criteriaRatings' in data) || (data.criteriaRatings is map && data.criteriaRatings.size() >= 1 && data.criteriaRatings.size() <= 20)) &&
+        (!('criteria' in data) || (data.criteria is list && data.criteria.size() <= 20)) &&
+        (!('generalNotes' in data) || isBoundedString(data.generalNotes, 0, 1200));
+    }
+
+    function isValidTeacherIssue(data, issueId) {
+      let requiredFields = [
+        'issueId',
+        'reviewerPseudoId',
+        'targetId',
+        'criterion',
+        'originalRating',
+        'originalComment',
+        'severity',
+        'status',
+        'createdAt'
+      ];
+      let allowedFields = [
+        'issueId',
+        'sourceType',
+        'sourceReviewId',
+        'reviewerPseudoId',
+        'targetId',
+        'criterion',
+        'originalRating',
+        'originalComment',
+        'severity',
+        'suggestedChange',
+        'developerAction',
+        'status',
+        'resolutionDate',
+        'reValidation',
+        'auditTrail',
+        'createdAt'
+      ];
+      let validStatuses = [
+        'Submitted',
+        'Under review',
+        'Accepted',
+        'Rejected with reason',
+        'Fixed',
+        'Awaiting re-validation',
+        'Verified after correction'
+      ];
+
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isValidTeacherIssueId(issueId) &&
+        data.issueId is string &&
+        data.issueId == issueId &&
+        isValidTeacherReviewerId(data.reviewerPseudoId) &&
+        isBoundedString(data.targetId, 1, 64) &&
+        isBoundedString(data.criterion, 1, 80) &&
+        isValidRatingOrNA(data.originalRating) &&
+        isBoundedString(data.originalComment, 0, 1200) &&
+        isValidIssueSeverity(data.severity) &&
+        data.status is string &&
+        data.status in validStatuses &&
+        data.createdAt is int &&
+        data.createdAt >= 0 &&
+        (!('sourceType' in data) || (data.sourceType is string && data.sourceType in ['content', 'application'])) &&
+        (!('sourceReviewId' in data) || isBoundedString(data.sourceReviewId, 1, 64)) &&
+        (!('suggestedChange' in data) || isBoundedString(data.suggestedChange, 0, 1200)) &&
+        (!('developerAction' in data) || isBoundedString(data.developerAction, 0, 1200)) &&
+        (!('resolutionDate' in data) || data.resolutionDate == null || isBoundedString(data.resolutionDate, 0, 32)) &&
+        (!('reValidation' in data) || data.reValidation == null || (
+          data.reValidation is map &&
+          data.reValidation.size() <= 8 &&
+          data.reValidation.keys().hasOnly([
+            'reReviewerPseudoId',
+            'reReviewDate',
+            'implementedCorrectionSummary',
+            'newRating',
+            'comment',
+            'finalStatus'
+          ]) &&
+          (!('reReviewerPseudoId' in data.reValidation) || isValidTeacherReviewerId(data.reValidation.reReviewerPseudoId)) &&
+          (!('reReviewDate' in data.reValidation) || isBoundedString(data.reValidation.reReviewDate, 8, 32)) &&
+          (!('implementedCorrectionSummary' in data.reValidation) || isBoundedString(data.reValidation.implementedCorrectionSummary, 0, 1200)) &&
+          (!('newRating' in data.reValidation) || isValidRatingOrNA(data.reValidation.newRating)) &&
+          (!('comment' in data.reValidation) || isBoundedString(data.reValidation.comment, 0, 1000)) &&
+          (!('finalStatus' in data.reValidation) || (data.reValidation.finalStatus is string && data.reValidation.finalStatus in ['Verified after correction', 'Needs Revision']))
+        )) &&
+        (!('auditTrail' in data) || (data.auditTrail is list && data.auditTrail.size() <= 50));
+    }
+
+    function isValidTeacherValidationPublicSummary(data, docId) {
+      let requiredFields = [
+        'updatedAt',
+        'participatingReviewersCount',
+        'issuesIdentifiedCount',
+        'issuesResolvedCount'
+      ];
+      let allowedFields = [
+        'updatedAt',
+        'ownerConfirmedContext',
+        'participatingReviewersCount',
+        'contentReviewersCount',
+        'appReviewersCount',
+        'subjectsReviewed',
+        'contentItemsReviewedCount',
+        'contentReviewsSubmittedCount',
+        'appReviewsSubmittedCount',
+        'appFeaturesTestedCount',
+        'issuesIdentifiedCount',
+        'issuesResolvedCount',
+        'awaitingRevalidationCount',
+        'verifiedAfterCorrectionCount',
+        'criticalOpenCount',
+        'overlappingItemsCount',
+        'overallOverlapExactAgreementPct',
+        'overallOverlapWithinOnePct',
+        'approvedNamedEndorsements',
+        'limitationsNote'
+      ];
+
+      return docId == 'summary' &&
+        hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        !data.keys().hasAny([
+          'emails',
+          'phones',
+          'privateComments',
+          'rawReviews',
+          'email',
+          'phone',
+          'realNamePrivate',
+          'institutionPrivate'
+        ]) &&
+        data.updatedAt is int &&
+        data.updatedAt >= 0 &&
+        data.participatingReviewersCount is int &&
+        data.participatingReviewersCount >= 0 &&
+        data.issuesIdentifiedCount is int &&
+        data.issuesIdentifiedCount >= 0 &&
+        data.issuesResolvedCount is int &&
+        data.issuesResolvedCount >= 0 &&
+        (!('ownerConfirmedContext' in data) || isBoundedString(data.ownerConfirmedContext, 0, 500)) &&
+        (!('contentReviewersCount' in data) || (data.contentReviewersCount is int && data.contentReviewersCount >= 0)) &&
+        (!('appReviewersCount' in data) || (data.appReviewersCount is int && data.appReviewersCount >= 0)) &&
+        (!('subjectsReviewed' in data) || (data.subjectsReviewed is list && data.subjectsReviewed.size() <= 20)) &&
+        (!('contentItemsReviewedCount' in data) || (data.contentItemsReviewedCount is int && data.contentItemsReviewedCount >= 0)) &&
+        (!('contentReviewsSubmittedCount' in data) || (data.contentReviewsSubmittedCount is int && data.contentReviewsSubmittedCount >= 0)) &&
+        (!('appReviewsSubmittedCount' in data) || (data.appReviewsSubmittedCount is int && data.appReviewsSubmittedCount >= 0)) &&
+        (!('appFeaturesTestedCount' in data) || (data.appFeaturesTestedCount is int && data.appFeaturesTestedCount >= 0)) &&
+        (!('awaitingRevalidationCount' in data) || (data.awaitingRevalidationCount is int && data.awaitingRevalidationCount >= 0)) &&
+        (!('verifiedAfterCorrectionCount' in data) || (data.verifiedAfterCorrectionCount is int && data.verifiedAfterCorrectionCount >= 0)) &&
+        (!('criticalOpenCount' in data) || (data.criticalOpenCount is int && data.criticalOpenCount >= 0)) &&
+        (!('overlappingItemsCount' in data) || (data.overlappingItemsCount is int && data.overlappingItemsCount >= 0)) &&
+        (!('overallOverlapExactAgreementPct' in data) || data.overallOverlapExactAgreementPct == null || (data.overallOverlapExactAgreementPct is number && data.overallOverlapExactAgreementPct >= 0 && data.overallOverlapExactAgreementPct <= 100)) &&
+        (!('overallOverlapWithinOnePct' in data) || data.overallOverlapWithinOnePct == null || (data.overallOverlapWithinOnePct is number && data.overallOverlapWithinOnePct >= 0 && data.overallOverlapWithinOnePct <= 100)) &&
+        (!('approvedNamedEndorsements' in data) || (data.approvedNamedEndorsements is list && data.approvedNamedEndorsements.size() <= 10)) &&
+        (!('limitationsNote' in data) || isBoundedString(data.limitationsNote, 0, 1000));
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
@@ -485,6 +891,75 @@ service cloud.firestore {
         isValidPublicTestimonial(request.resource.data, testimonialId) &&
         areImmutableFieldsUnchanged(['testimonialId', 'learnerPseudoId', 'createdAt']);
       allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // Teacher Validation Framework Collections
+    // ========================================================================
+
+    match /teacher_reviewers/{reviewerId} {
+      // Private pseudonymous teacher reviewer registration (no raw email/phone allowed).
+      // Public/non-admin reads and scrapes are strictly blocked.
+      allow get: if isValidTeacherReviewerId(reviewerId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidTeacherReviewer(request.resource.data, reviewerId);
+      allow update: if isAdmin() &&
+        isValidTeacherReviewer(request.resource.data, reviewerId) &&
+        areImmutableFieldsUnchanged(['reviewerId', 'createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /teacher_content_reviews/{reviewId} {
+      // Structured content reviews across criteria A..J. Immutable after submission;
+      // corrections produce tracked issues/re-validation records.
+      allow get: if isValidTeacherContentReviewId(reviewId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidTeacherContentReview(request.resource.data, reviewId);
+      allow update, delete: if false;
+    }
+
+    match /teacher_app_reviews/{reviewId} {
+      // Structured application & learning experience reviews. Immutable after submission.
+      allow get: if isValidTeacherAppReviewId(reviewId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidTeacherAppReview(request.resource.data, reviewId);
+      allow update, delete: if false;
+    }
+
+    match /teacher_issues/{issueId} {
+      // Issue tracking with immutable original teacher rating & comment during resolution/re-validation.
+      allow get: if isValidTeacherIssueId(issueId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidTeacherIssue(request.resource.data, issueId) &&
+        request.resource.data.status == 'Submitted';
+      allow update: if isAdmin() &&
+        isValidTeacherIssue(request.resource.data, issueId) &&
+        areImmutableFieldsUnchanged([
+          'issueId',
+          'reviewerPseudoId',
+          'targetId',
+          'criterion',
+          'originalRating',
+          'originalComment',
+          'severity',
+          'createdAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /teacher_validation_public/{docId} {
+      // Privacy-safe public aggregate counts ONLY (zero teacher emails, phones,
+      // private comments, or unapproved quotes).
+      allow get: if docId == 'summary';
+      allow list: if false;
+
+      allow create, update: if isAdmin() &&
+        isValidTeacherValidationPublicSummary(request.resource.data, docId);
+      allow delete: if false;
     }
 
     // Default deny for all other paths

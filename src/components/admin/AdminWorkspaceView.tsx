@@ -42,6 +42,21 @@ import {
   moderatePilotFeedback,
 } from "@/lib/pilot-evidence";
 import {
+  IssueWorkflowStatus,
+  TeacherAppReview,
+  TeacherContentReview,
+  TeacherReviewerProfile,
+  TeacherValidationIssue,
+  buildPublicTeacherValidationSummary,
+  computeOverlappingAgreement,
+  loadTeacherAppReviews,
+  loadTeacherContentReviews,
+  loadTeacherIssues,
+  loadTeacherReviewers,
+  updateTeacherIssueStatus,
+} from "@/lib/teacher-validation";
+import { publishPublicTeacherSummaryToFirestore } from "@/lib/firebase-client";
+import {
   DOCS_DEFAULT_SECTION_ORDER,
   DocsCmsConfig,
   evaluateDocsAccess,
@@ -121,7 +136,8 @@ function AdminWorkspaceInner() {
     tabParam === "curriculum" ||
     tabParam === "monitoring" ||
     tabParam === "docs-cms" ||
-    tabParam === "pilot-feedback"
+    tabParam === "pilot-feedback" ||
+    tabParam === "teacher-validation"
       ? tabParam
       : "users";
   const [activeTab, setActiveTab] = useState<string>(validTab);
@@ -133,7 +149,8 @@ function AdminWorkspaceInner() {
       tabParam === "curriculum" ||
       tabParam === "monitoring" ||
       tabParam === "docs-cms" ||
-      tabParam === "pilot-feedback"
+      tabParam === "pilot-feedback" ||
+      tabParam === "teacher-validation"
     ) {
       setActiveTab(tabParam);
     }
@@ -174,6 +191,22 @@ function AdminWorkspaceInner() {
   const [pilotTelemetryStats, setPilotTelemetryStats] = useState(() =>
     aggregatePilotEvents(loadLocalPilotEvents())
   );
+
+  // Tab 7: Teacher Validation (Private Logs & Issue Triage)
+  const [tReviewers, setTReviewers] = useState<TeacherReviewerProfile[]>(() => loadTeacherReviewers());
+  const [tContentReviews, setTContentReviews] = useState<TeacherContentReview[]>(() =>
+    loadTeacherContentReviews()
+  );
+  const [tAppReviews, setTAppReviews] = useState<TeacherAppReview[]>(() => loadTeacherAppReviews());
+  const [tIssues, setTIssues] = useState<TeacherValidationIssue[]>(() => loadTeacherIssues());
+  const [devActions, setDevActions] = useState<Record<string, string>>({});
+
+  const refreshTeacherValidation = () => {
+    setTReviewers(loadTeacherReviewers());
+    setTContentReviews(loadTeacherContentReviews());
+    setTAppReviews(loadTeacherAppReviews());
+    setTIssues(loadTeacherIssues());
+  };
   const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [sectionTitleDraft, setSectionTitleDraft] = useState("");
@@ -442,6 +475,7 @@ function AdminWorkspaceInner() {
           <TabsTrigger value="monitoring">{t("sidebar.admin_telemetry")}</TabsTrigger>
           <TabsTrigger value="docs-cms">Docs CMS &amp; Schedule</TabsTrigger>
           <TabsTrigger value="pilot-feedback">Feedback &amp; Pilot Review</TabsTrigger>
+          <TabsTrigger value="teacher-validation">Teacher Validation</TabsTrigger>
         </TabsList>
 
         {/* 1. Users & Roles */}
@@ -1283,6 +1317,176 @@ function AdminWorkspaceInner() {
               </CardContent>
             </Card>
           </div>
+        </TabsContent>
+
+        {/* 7. Private Teacher Validation Governance, Issue Tracking & Audit History */}
+        <TabsContent value="teacher-validation" className="space-y-4">
+          {(() => {
+            const summary = buildPublicTeacherValidationSummary({
+              reviewers: tReviewers,
+              contentReviews: tContentReviews,
+              appReviews: tAppReviews,
+              issues: tIssues,
+            });
+            const overlaps = computeOverlappingAgreement(tContentReviews, tIssues);
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  {/* Left 8 Cols: Issues Tracking & Immutable Audit Trail */}
+                  <Card className="lg:col-span-8">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <CardTitle className="text-base">Teacher Issue Resolution &amp; Audit Queue</CardTitle>
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="outline" onClick={refreshTeacherValidation}>
+                            Refresh Store
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              const synced = await publishPublicTeacherSummaryToFirestore(summary);
+                              toast({
+                                title: synced
+                                  ? "Published privacy-safe summary to Firestore (`teacher_validation_public/summary`)"
+                                  : "Summary updated locally (Console Auth required to publish Firestore doc)",
+                                variant: "success",
+                              });
+                            }}
+                          >
+                            Sync Privacy-Safe Summary
+                          </Button>
+                        </div>
+                      </div>
+                      <CardDescription className="text-xs">
+                        Original teacher ratings &amp; comments remain immutable (`originalRating`, `originalComment`). Developers log actions &amp; set fixes to `Awaiting re-validation` before a teacher can mark them `Verified after correction`.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-xs">
+                      {tIssues.length === 0 ? (
+                        <p className="text-muted-foreground py-4">
+                          No formal digital teacher issues submitted yet. Visit `/teacher-validation` to record structured reviews.
+                        </p>
+                      ) : (
+                        tIssues.map((iss) => (
+                          <div key={iss.issueId} className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-mono font-semibold text-primary">
+                                {iss.issueId} · {iss.reviewerPseudoId} · {iss.targetId} ({iss.criterion})
+                              </div>
+                              <div className="flex gap-1.5">
+                                <Badge variant={iss.severity === "Critical" ? "destructive" : "warning"}>
+                                  {iss.severity}
+                                </Badge>
+                                <Badge variant="outline">{iss.status}</Badge>
+                              </div>
+                            </div>
+                            <div className="text-muted-foreground">
+                              <strong>Original Teacher Comment (Immutable · Rating {String(iss.originalRating)}):</strong>{" "}
+                              {iss.originalComment}
+                            </div>
+                            <div className="text-muted-foreground">
+                              <strong>Suggested Change:</strong> {iss.suggestedChange}
+                            </div>
+                            <Input
+                              value={devActions[iss.issueId] ?? iss.developerAction}
+                              onChange={(e) =>
+                                setDevActions((p) => ({ ...p, [iss.issueId]: e.target.value }))
+                              }
+                              placeholder="Log developer fix / action taken..."
+                              aria-label={`Developer action for ${iss.issueId}`}
+                            />
+                            <div className="flex flex-wrap gap-1.5">
+                              {(
+                                [
+                                  "Under review",
+                                  "Accepted",
+                                  "Rejected with reason",
+                                  "Fixed",
+                                  "Awaiting re-validation",
+                                ] as Exclude<IssueWorkflowStatus, "Verified after correction">[]
+                              ).map((st) => (
+                                <Button
+                                  key={st}
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    const res = updateTeacherIssueStatus({
+                                      issueId: iss.issueId,
+                                      actor: "admin:contactsandipta@gmail.com",
+                                      nextStatus: st,
+                                      developerAction: devActions[iss.issueId] ?? iss.developerAction,
+                                    });
+                                    if (res.ok) {
+                                      setTIssues(res.issues);
+                                      toast({ title: `${iss.issueId} -> ${st}`, variant: "success" });
+                                    }
+                                  }}
+                                >
+                                  {st}
+                                </Button>
+                              ))}
+                            </div>
+                            <div className="border-t border-border/60 pt-1.5 space-y-1 text-[11px] text-muted-foreground">
+                              <div className="font-semibold text-foreground">Audit Trail ({iss.auditTrail.length}):</div>
+                              {iss.auditTrail.slice(-3).map((a, idx) => (
+                                <div key={idx} className="font-mono">
+                                  [{a.timestampIso.slice(0, 19)}] {a.actor}: {a.statusFrom} -&gt; {a.statusTo} ({a.note})
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {/* Right 4 Cols: Private Reviewer Registry & Overlaps */}
+                  <Card className="lg:col-span-4">
+                    <CardHeader>
+                      <CardTitle className="text-base">Private Reviewer Profiles</CardTitle>
+                      <CardDescription className="text-xs">
+                        Protected from public view (`teacher_reviewers`).
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-xs">
+                      {tReviewers.length === 0 ? (
+                        <p className="text-muted-foreground">No reviewers registered yet.</p>
+                      ) : (
+                        tReviewers.map((r) => (
+                          <div key={r.reviewerId} className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-1">
+                            <div className="font-mono font-semibold text-primary">{r.reviewerId}</div>
+                            <div>{r.subjectExpertise} · {r.gradesTaught}</div>
+                            {r.realNamePrivate && (
+                              <div className="text-muted-foreground">Private Name: {r.realNamePrivate}</div>
+                            )}
+                            {r.institutionPrivate && (
+                              <div className="text-muted-foreground">Institution: {r.institutionPrivate}</div>
+                            )}
+                            <div className="text-[11px] text-muted-foreground">
+                              Exp: {r.teachingExperienceYears ?? "N/A"} yrs · Public Attribution:{" "}
+                              {r.consentPublicNameAttribution ? "YES" : "NO"}
+                            </div>
+                          </div>
+                        ))
+                      )}
+
+                      <div className="border-t border-border pt-2 space-y-1">
+                        <div className="font-semibold text-foreground">Overlapping Content Agreement:</div>
+                        <div className="font-mono text-muted-foreground">
+                          Items with 2+ reviewers: {overlaps.length} · Exact:{" "}
+                          {summary.overallOverlapExactAgreementPct ?? "--"}%
+                        </div>
+                        <a href="/teacher-validation" className="text-primary hover:underline block pt-1">
+                          Open /teacher-validation &rarr;
+                        </a>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              </div>
+            );
+          })()}
         </TabsContent>
       </Tabs>
 

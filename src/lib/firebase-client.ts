@@ -26,6 +26,13 @@ import {
   Unsubscribe,
 } from "firebase/firestore";
 import type { PilotEventRecord, PilotFeedbackSubmission } from "./pilot-evidence";
+import type {
+  PublicTeacherValidationSummary,
+  TeacherAppReview,
+  TeacherContentReview,
+  TeacherReviewerProfile,
+  TeacherValidationIssue,
+} from "./teacher-validation";
 
 // Public Web App configuration for Firebase project learnescape-4c2c1 (Spark free tier).
 // Zero private keys or Gemini secrets live here.
@@ -498,6 +505,133 @@ export async function publishApprovedTestimonialToFirestore(
       publishConsent: true,
       approved: true,
       createdAt: Math.round(entry.createdAt),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function writeTeacherReviewerToFirestore(
+  profile: TeacherReviewerProfile
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  try {
+    await setDoc(doc(db, "teacher_reviewers", profile.reviewerId), {
+      reviewerId: profile.reviewerId,
+      subjectExpertise: profile.subjectExpertise,
+      gradesTaught: profile.gradesTaught,
+      reviewDate: profile.reviewDate,
+      consentPrivateRecord: profile.consentPrivateRecord,
+      consentPublicAttribution: profile.consentPublicNameAttribution,
+      createdAt: Math.round(profile.createdAt),
+      ...(typeof profile.teachingExperienceYears === "number"
+        ? { experienceYears: profile.teachingExperienceYears }
+        : {}),
+      ...(profile.qualifications ? { qualifications: profile.qualifications } : {}),
+      ...(profile.realNamePrivate ? { realNamePrivate: profile.realNamePrivate } : {}),
+      ...(profile.institutionPrivate ? { institutionPrivate: profile.institutionPrivate } : {}),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function writeTeacherContentReviewToFirestore(
+  review: TeacherContentReview
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  try {
+    const ratingsMap: Record<string, string | number> = {};
+    for (const c of review.criteria) {
+      ratingsMap[c.criterionCode] = c.rating;
+    }
+    await setDoc(doc(db, "teacher_content_reviews", review.reviewId), {
+      reviewId: review.reviewId,
+      reviewerPseudoId: review.reviewerPseudoId,
+      contentId: review.contentId,
+      subject: review.subject,
+      grade: review.grade,
+      criteriaRatings: ratingsMap,
+      overallSeverity: review.overallSeverity,
+      reviewStatus: review.reviewStatus,
+      generalNotes: review.generalNotes,
+      createdAt: Math.round(review.createdAt),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function writeTeacherAppReviewToFirestore(
+  review: TeacherAppReview
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  try {
+    const ratingsMap: Record<string, string | number> = {};
+    for (const c of review.criteria) {
+      ratingsMap[c.criterionCode] = c.rating;
+    }
+    await setDoc(doc(db, "teacher_app_reviews", review.reviewId), {
+      reviewId: review.reviewId,
+      reviewerPseudoId: review.reviewerPseudoId,
+      testedFeatures: review.testedFeatures,
+      criteriaRatings: ratingsMap,
+      overallStatus: review.overallStatus,
+      generalNotes: review.generalNotes,
+      createdAt: Math.round(review.createdAt),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function writeTeacherIssueToFirestore(
+  issue: TeacherValidationIssue
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  try {
+    await setDoc(doc(db, "teacher_issues", issue.issueId), {
+      issueId: issue.issueId,
+      reviewerPseudoId: issue.reviewerPseudoId,
+      targetId: issue.targetId,
+      criterion: issue.criterion,
+      originalRating: String(issue.originalRating),
+      originalComment: issue.originalComment,
+      severity: issue.severity,
+      suggestedChange: issue.suggestedChange,
+      status: issue.status,
+      createdAt: Math.round(issue.createdAt),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function publishPublicTeacherSummaryToFirestore(
+  summary: PublicTeacherValidationSummary
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  const auth = getFirebaseAuth();
+  if (!db || !auth?.currentUser) return false;
+  try {
+    await setDoc(doc(db, "teacher_validation_public", "summary"), {
+      updatedAt: Math.round(summary.updatedAt),
+      participatingReviewersCount: summary.participatingReviewersCount,
+      contentItemsReviewedCount: summary.contentItemsReviewedCount,
+      issuesIdentifiedCount: summary.issuesIdentifiedCount,
+      issuesResolvedCount: summary.issuesResolvedCount,
+      verifiedAfterCorrectionCount: summary.verifiedAfterCorrectionCount,
+      criticalOpenCount: summary.criticalOpenCount,
+      overlappingItemsCount: summary.overlappingItemsCount,
     });
     return true;
   } catch {

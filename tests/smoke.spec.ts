@@ -282,4 +282,53 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
     ]);
     expect(download.suggestedFilename()).toBe("learnescape-pilot-validation-report.csv");
   });
+
+  test("11. Teacher validation workflow: privacy summary, A-J review, untested-feature gate, admin fix & re-validation", async ({ page }) => {
+    const res = await page.goto("/teacher-validation");
+    expect(res?.status()).toBe(200);
+    await expect(page.locator("body")).toContainText("Zero Fake Reviews");
+    await expect(page.locator("body")).toContainText("Participating Reviewers");
+
+    // Open Reviewer Workbench tab and register pseudonymous reviewer with private name (no public attribution)
+    await page.getByRole("tab", { name: /Teacher Reviewer Workbench/i }).click();
+    await page.fill("#tv-name", "Confidential Teacher Name");
+    await page.getByLabel(/Required Privacy Consent/i).check();
+    await page.getByRole("button", { name: "Register Pseudonymous Reviewer Slot" }).click();
+    await expect(page.locator("body")).toContainText(/Reviewer slot ready: tchr_/);
+
+    // Log a Critical error under Criterion D -> Critical MUST block Approved status
+    await page.getByLabel("Rating for D. Answer-key correctness").selectOption("1");
+    await page.getByLabel("Severity for D. Answer-key correctness").selectOption("Critical");
+    await page.getByLabel("Comment for D. Answer-key correctness").fill("Answer unit says km instead of m");
+    await page.getByLabel("Reviewer Determination").selectOption("Approved by Reviewer");
+    await page.getByRole("button", { name: /Submit Content Review/i }).click();
+    await expect(page.locator("body")).toContainText("Critical educational error detected");
+
+    // Switch to Needs Revision and submit -> spawns immutable ISS-... issue
+    await page.getByLabel("Reviewer Determination").selectOption("Needs Revision");
+    await page.getByRole("button", { name: /Submit Content Review/i }).click();
+    await expect(page.locator("body")).toContainText("1 tracked issue(s) generated");
+
+    // Admin logs fix & marks Awaiting re-validation (original comment stays intact)
+    await page.goto("/demo-admin");
+    await expect(page).toHaveURL(/\/admin/, { timeout: 15000 });
+    await page.goto("/admin?tab=teacher-validation");
+    await expect(page.locator("body")).toContainText("Answer unit says km instead of m");
+    await expect(page.locator("body")).toContainText("Confidential Teacher Name");
+    const devInput = page.getByLabel(/Developer action for ISS-/i).first();
+    await devInput.fill("Corrected SI unit to m in answer key");
+    await page.getByRole("button", { name: "Awaiting re-validation" }).first().click();
+
+    // Teacher returns to Workbench -> Re-Validates issue -> Verified after correction
+    await page.goto("/teacher-validation");
+    await page.getByRole("tab", { name: /Teacher Reviewer Workbench/i }).click();
+    await expect(page.locator("body")).toContainText("Corrected SI unit to m in answer key");
+    await page.getByRole("button", { name: "Verify Fix After Correction" }).first().click();
+
+    // Confirm Public Verification Summary displays verified count WITHOUT leaking non-consented name
+    await page.getByRole("tab", { name: "Public Verification Summary" }).click();
+    const publicText = await page.locator("body").innerText();
+    expect(publicText).not.toContain("Confidential Teacher Name");
+    expect(publicText).toContain("1 / 1");
+  });
 });
