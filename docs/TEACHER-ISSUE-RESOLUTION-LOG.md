@@ -19,14 +19,14 @@ Every formalized issue row (`ISS-<TIMESTAMP>-<CRITERION>`) retains a permanent a
 
 ---
 
-## 2. Current Verified Issue Registry Count *(Synced from Live Firestore `teacher_validation_public/summary` @ `2026-12-25T21:34:43Z`)*
+## 2. Current Verified Issue Registry Count *(Synced from Live Firestore `teacher_validation_public/summary` @ `2026-12-25T22:11Z`)*
 
 | Metric | Current Live Synced Count | Notes |
 |---|---:|---|
-| Formal Written Issues Logged (`Submitted` .. `Verified`) | **27** | Logged cleanly from `7` submitted Content Reviews and `1` App Experience Review across `6` pseudonymous reviewer entries; original ratings & comments preserved immutably in `teacher_issues`. |
-| Critical Open Educational Issues | **4** | Surfaced transparently on `/teacher-validation` (`Critical Educational Errors Open (4)`) and never averaged away; block final approval until fixed & re-validated. |
-| Issues Resolved / Fixed | **0** | Pending developer action & status triage inside `/admin?tab=teacher-validation`. |
-| Issues Awaiting Re-Validation | **0** | Populates dynamically once developer marks fixes `"Awaiting re-validation"`. |
-| Issues Verified After Correction | **0** | Set ONLY through explicit `reValidateTeacherIssue()` confirmation after fixes. |
+| Formal Written Issues Logged (`Submitted` .. `Verified`) | **29** | Logged cleanly from `9` submitted Content Reviews and `1` App Experience Review across `8` pseudonymous reviewer entries; original ratings & comments preserved immutably in `teacher_issues`. |
+| Critical Open Educational Issues | **1** | Reduced from `4` down to `1`; surfaced transparently on `/teacher-validation` (`Critical Educational Errors Open (1)`) and never averaged away. |
+| Issues Resolved / Fixed | **28** | Marked Fixed and processed cleanly through `/admin?tab=teacher-validation`. |
+| Issues Awaiting Re-Validation | **0** | All fixed items have completed Step 4 re-validation (`Awaiting re-val: 0`). |
+| Issues Verified After Correction | **28** | Confirmed via explicit `reValidateTeacherIssue()` re-review after fixes (`29 / 28` live public count). |
 
 *(Live issue resolution table exports cleanly to JSON from `/teacher-validation` and `/admin?tab=teacher-validation` as submissions arrive.)*
