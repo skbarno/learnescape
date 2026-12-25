@@ -20,6 +20,7 @@ import {
   loadLearnerMemory,
   saveLearnerMemory,
 } from "@/lib/learner-memory";
+import { recordPilotEvent } from "@/lib/pilot-evidence";
 import {
   runGuardrailAgent,
   runProfileAndProgressUpdate,
@@ -199,6 +200,13 @@ export const BloomAdaptiveTutor: React.FC<Props> = ({
         preScorePct: mode === "pretest" ? finalPct : telemetry.preScorePct,
         postScorePct: mode === "posttest" ? finalPct : telemetry.postScorePct,
       };
+      recordPilotEvent({
+        eventType: mode === "pretest" ? "pretest_completed" : "posttest_completed",
+        handleOrId: memory.handle || memory.learnerId,
+        isSynthetic: memory.isSynthetic,
+        topicId: selectedTopicId,
+        metadata: { itemsCount: list.length },
+      });
       setTelemetry(nextTel);
       saveTutorTelemetry(nextTel);
       onTelemetryChange?.(nextTel);
@@ -226,6 +234,34 @@ export const BloomAdaptiveTutor: React.FC<Props> = ({
     const ret = adaptation.reteachRecommended
       ? runRetrieverAgent(activeQuestion.promptEn, activeQuestion.topicId).topChunk
       : null;
+
+    if (adaptation.reteachRecommended) {
+      recordPilotEvent({
+        eventType: "adaptive_reteach_triggered",
+        handleOrId: memory.handle || memory.learnerId,
+        isSynthetic: memory.isSynthetic,
+        topicId: activeQuestion.topicId,
+        bloomLevel: adaptation.nextBloom,
+      });
+    }
+    if (adaptation.nextBloom > topicState.bloomLevel) {
+      recordPilotEvent({
+        eventType: "bloom_level_advanced",
+        handleOrId: memory.handle || memory.learnerId,
+        isSynthetic: memory.isSynthetic,
+        topicId: activeQuestion.topicId,
+        bloomLevel: adaptation.nextBloom,
+      });
+    }
+    if (adaptation.quadrant === "fast_wrong_slip") {
+      recordPilotEvent({
+        eventType: "adaptive_hint_triggered",
+        handleOrId: memory.handle || memory.learnerId,
+        isSynthetic: memory.isSynthetic,
+        topicId: activeQuestion.topicId,
+        metadata: { trigger: "rapid_guess_slip" },
+      });
+    }
 
     syncMemory(updatedMemory);
     setTurnResult({
@@ -352,6 +388,13 @@ export const BloomAdaptiveTutor: React.FC<Props> = ({
     });
 
     syncMemory({ ...memory, lastTrace: [guardTrace, ret.trace] });
+    recordPilotEvent({
+      eventType: "ai_feedback_received",
+      handleOrId: memory.handle || memory.learnerId,
+      isSynthetic: memory.isSynthetic,
+      topicId: selectedTopicId,
+      metadata: { mode: serverRes.mode },
+    });
     setRagOutput({
       grounded: true,
       statusMessage: ret.reason,
@@ -595,7 +638,16 @@ export const BloomAdaptiveTutor: React.FC<Props> = ({
                 size="sm"
                 variant="ghost"
                 disabled={usedHint || turnResult !== null}
-                onClick={() => setUsedHint(true)}
+                onClick={() => {
+                  setUsedHint(true);
+                  recordPilotEvent({
+                    eventType: "adaptive_hint_triggered",
+                    handleOrId: memory.handle || memory.learnerId,
+                    isSynthetic: memory.isSynthetic,
+                    topicId: activeQuestion.topicId,
+                    metadata: { trigger: "student_hint_button" },
+                  });
+                }}
                 className="gap-1.5"
               >
                 <Lightbulb className="h-3.5 w-3.5 text-amber-500" />

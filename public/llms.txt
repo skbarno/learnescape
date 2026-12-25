@@ -21,6 +21,7 @@ Learnescape converts Class 1-12 textbook chapters and student-uploaded PDFs/phot
 - `/architecture`: 9 single-responsibility AI agents, 4-quadrant Bloom policy, Cloudflare Worker edge proxy, and 5 TypeScript MCP packages (`mcp/*`).
 - `/data`: Curriculum prerequisite graph, NCTB + OpenStax RAG vector search, Bijoy legacy PDF garbage detector & vision OCR pipeline.
 - `/presentation` & `/pitchdeck`: Commercial model (B2C ~199 BDT/$6.99, B2B ~60 BDT/student, Publisher MCP SDK), $100.1M ARR scale capacity assumptions, and competitor differentiation vs Khanmigo, Duolingo, Century Tech, Coursera Coach.
+- `/pilot-evidence` & `/pilot-evidence/report`: Transparent AIBC pilot validation dashboard and printable report separating 40 founder-reported users (37 engaged, 31 lesson completion, 30 pre+post participation, 34 AI adaptive usage, 27 returning) from live pseudonymous Firestore telemetry (`pilot_events`) and matched assessment records, with PDF/CSV exports and authentic consent-moderated feedback.
 - `/security`: GuardrailAgent live PII & prompt-injection tester, `@username` minors safety, export/delete memory, 100% EN/BN parity audit.
 - `/audit`: Live diagnostic runner verifying worker health, RAG abstention, deterministic simulation harness isolation, and EN/BN parity.
 - `/llms-full.txt`: Extended technical specification & evidence reference for AI reviewers.

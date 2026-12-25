@@ -89,6 +89,16 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/pilot-evidence" className="hover:text-foreground transition-colors">
+                  Pilot Evidence (N=40)
+                </Link>
+              </li>
+              <li>
+                <Link href="/pilot-evidence/report" className="hover:text-foreground transition-colors">
+                  Pilot Validation Report
+                </Link>
+              </li>
+              <li>
                 <Link href="/pitchdeck" className="hover:text-foreground transition-colors">
                   Pitch Deck
                 </Link>

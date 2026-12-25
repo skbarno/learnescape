@@ -11,14 +11,21 @@ import {
 } from "firebase/auth";
 import {
   getFirestore,
+  collection,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
   setDoc,
   updateDoc,
+  where,
   onSnapshot,
   Firestore,
   Unsubscribe,
 } from "firebase/firestore";
+import type { PilotEventRecord, PilotFeedbackSubmission } from "./pilot-evidence";
 
 // Public Web App configuration for Firebase project learnescape-4c2c1 (Spark free tier).
 // Zero private keys or Gemini secrets live here.
@@ -359,6 +366,138 @@ export async function respondFirestoreInvite(
     await updateDoc(doc(db, "friend_invites", cleanId), {
       status,
       updatedAt: Date.now(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function writePilotEventToFirestore(ev: PilotEventRecord): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  try {
+    const payload: Record<string, unknown> = {
+      eventId: ev.eventId,
+      eventType: ev.eventType,
+      learnerPseudoId: ev.learnerPseudoId,
+      timestampMs: Math.round(ev.timestampMs),
+      provenance: ev.provenance,
+    };
+    if (ev.topicId) payload.topicId = ev.topicId;
+    if (ev.bloomLevel) payload.bloomLevel = ev.bloomLevel;
+    if (ev.sessionCode) payload.sessionCode = ev.sessionCode;
+    if (ev.metadata && Object.keys(ev.metadata).length > 0) payload.metadata = ev.metadata;
+    await setDoc(doc(db, "pilot_events", ev.eventId), payload);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function listPilotEventsFromFirestore(maxRows = 200): Promise<PilotEventRecord[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  try {
+    const q = query(
+      collection(db, "pilot_events"),
+      orderBy("timestampMs", "desc"),
+      limit(Math.min(200, maxRows))
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as PilotEventRecord);
+  } catch {
+    return [];
+  }
+}
+
+export async function submitPilotFeedbackToFirestore(
+  entry: PilotFeedbackSubmission
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  try {
+    await setDoc(doc(db, "pilot_feedback", entry.feedbackId), {
+      feedbackId: entry.feedbackId,
+      learnerPseudoId: entry.learnerPseudoId,
+      gradeBracket: entry.gradeBracket,
+      learningExperience: entry.learningExperience,
+      easeOfUse: entry.easeOfUse,
+      usefulFeature: entry.usefulFeature,
+      perceivedUnderstanding: entry.perceivedUnderstanding,
+      aiTutorUsefulness: entry.aiTutorUsefulness,
+      adaptiveExperience: entry.adaptiveExperience,
+      likelihoodToReturn: entry.likelihoodToReturn,
+      writtenFeedback: entry.writtenFeedback,
+      suggestionsForImprovement: entry.suggestionsForImprovement,
+      privacyNoticeAccepted: entry.privacyNoticeAccepted,
+      guardianConsentAccepted: entry.guardianConsentAccepted,
+      publishConsent: entry.publishConsent,
+      status: "pending_review",
+      createdAt: Math.round(entry.createdAt),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function listApprovedTestimonialsFromFirestore(): Promise<PilotFeedbackSubmission[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  try {
+    const q = query(
+      collection(db, "public_testimonials"),
+      where("approved", "==", true),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        feedbackId: String(data.testimonialId || d.id),
+        learnerPseudoId: String(data.learnerPseudoId || "anon_learner"),
+        gradeBracket: (data.gradeBracket as PilotFeedbackSubmission["gradeBracket"]) || "Class 9-10",
+        learningExperience: Number(data.learningExperience || 5) as 1 | 2 | 3 | 4 | 5,
+        easeOfUse: Number(data.easeOfUse || 5) as 1 | 2 | 3 | 4 | 5,
+        usefulFeature: (data.usefulFeature as PilotFeedbackSubmission["usefulFeature"]) || "Adaptive Bloom Tutor",
+        perceivedUnderstanding: Number(data.perceivedUnderstanding || 5) as 1 | 2 | 3 | 4 | 5,
+        aiTutorUsefulness: Number(data.aiTutorUsefulness || 5) as 1 | 2 | 3 | 4 | 5,
+        adaptiveExperience: Number(data.adaptiveExperience || 5) as 1 | 2 | 3 | 4 | 5,
+        likelihoodToReturn: Number(data.likelihoodToReturn || 5) as 1 | 2 | 3 | 4 | 5,
+        writtenFeedback: String(data.quote || ""),
+        suggestionsForImprovement: "",
+        privacyNoticeAccepted: true,
+        guardianConsentAccepted: true,
+        publishConsent: true,
+        status: "approved_public",
+        createdAt: Number(data.createdAt || Date.now()),
+        provenance: "user_submitted_feedback",
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function publishApprovedTestimonialToFirestore(
+  entry: PilotFeedbackSubmission
+): Promise<boolean> {
+  const db = getFirebaseDb();
+  const auth = getFirebaseAuth();
+  if (!db || !auth?.currentUser || !entry.publishConsent) return false;
+  try {
+    await setDoc(doc(db, "public_testimonials", entry.feedbackId), {
+      testimonialId: entry.feedbackId,
+      learnerPseudoId: entry.learnerPseudoId,
+      gradeBracket: entry.gradeBracket,
+      usefulFeature: entry.usefulFeature,
+      learningExperience: entry.learningExperience,
+      perceivedUnderstanding: entry.perceivedUnderstanding,
+      quote: entry.writtenFeedback,
+      publishConsent: true,
+      approved: true,
+      createdAt: Math.round(entry.createdAt),
     });
     return true;
   } catch {

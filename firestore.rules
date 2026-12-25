@@ -6,10 +6,19 @@ rules_version = '2';
 //
 // NOTE ON AUTHENTICATION MODEL:
 // Firebase Anonymous Auth is disabled in the learnescape-4c2c1 Firebase Console.
-// Therefore, these collections use a capability-bearer model (exact document ID
-// required for `get`/`create`/`update`, with `list` and `delete` denied) paired
-// with strict schema validation and size bounds. See caveats at the bottom of
-// each collection's notes before deploying to production.
+// - `multiplayer_rooms` and `friend_invites` use a capability-bearer model
+//   (exact document ID required for `get`/`create`/`update`, with `list` and
+//   `delete` denied) paired with strict schema validation and size bounds.
+// - `pilot_events` is a zero-PII, append-only telemetry log readable publicly
+//   for `/pilot-evidence` live counters (`update` and `delete` denied).
+// - `pilot_feedback` stores private user survey submissions; anyone can submit
+//   a valid non-PII survey (`create`), while `get`/`list` are restricted to
+//   verified admins (`isAdmin()`) and Firebase Console / Admin SDK so neither
+//   unauthenticated visitors nor ordinary signed-in students can scrape minors'
+//   private feedback. Client `update` and `delete` are denied.
+// - `public_testimonials` exposes ONLY admin-approved testimonials with
+//   `publishConsent == true` (`approved == true` for public reads). Client
+//   writes require `isAdmin()` + `publishConsent == true`.
 //
 // Collection: multiplayer_rooms
 // Document ID: {roomCode} matching ^[0-9]{6}$ (6-digit room capability code)
@@ -36,6 +45,57 @@ rules_version = '2';
 //   - createdAt: int (required, >= 0, epoch timestamp in ms, immutable)
 //   - updatedAt: int (required, >= 0, epoch timestamp in ms)
 //
+// Collection: pilot_events
+// Document ID: {eventId} matching ^[A-Za-z0-9_-]{8,80}$
+// Fields:
+//   - eventId: string (required, must equal path eventId, immutable)
+//   - eventType: string (required, enum of 10 telemetry event types)
+//   - learnerPseudoId: string (required, matches ^anon_[A-Za-z0-9_-]{4,32}$)
+//   - timestampMs: int (required, >= 0, epoch timestamp in ms)
+//   - provenance: string (required, enum: 'live_app' | 'server_validated')
+//   - topicId: string (optional, 1..64 chars)
+//   - bloomLevel: int (optional, 1..6)
+//   - sessionCode: string (optional, 1..32 chars)
+//   - metadata: map (optional, <= 8 entries, disallows score/PII keys)
+//   Note: rawScorePct and verifiedScore are strictly disallowed.
+//
+// Collection: pilot_feedback
+// Document ID: {feedbackId} matching ^[A-Za-z0-9_-]{8,64}$
+// Fields:
+//   - feedbackId: string (required, must equal path feedbackId, immutable)
+//   - learnerPseudoId: string (required, matches ^anon_[A-Za-z0-9_-]{4,32}$)
+//   - gradeBracket: string (required, enum: 'Class 1-5' | 'Class 6-8' | 'Class 9-10' | 'Class 11-12' | 'Other')
+//   - learningExperience: int (required, 1..5)
+//   - easeOfUse: int (required, 1..5)
+//   - usefulFeature: string (required, 1..64 chars)
+//   - perceivedUnderstanding: int (required, 1..5)
+//   - aiTutorUsefulness: int (required, 1..5)
+//   - adaptiveExperience: int (required, 1..5)
+//   - likelihoodToReturn: int (required, 1..5)
+//   - writtenFeedback: string (required, 0..1200 chars)
+//   - suggestionsForImprovement: string (required, 0..1200 chars)
+//   - privacyNoticeAccepted: bool (required, must be true)
+//   - guardianConsentAccepted: bool (required)
+//   - publishConsent: bool (required)
+//   - status: string (required, must be 'pending_review' on create)
+//   - createdAt: int (required, >= 0, epoch timestamp in ms)
+//   Note: NO email, phone, or real name fields permitted.
+//
+// Collection: public_testimonials
+// Document ID: {testimonialId} matching ^[A-Za-z0-9_-]{8,64}$
+// Fields:
+//   - testimonialId: string (required, must equal path testimonialId, immutable)
+//   - learnerPseudoId: string (required, matches ^anon_[A-Za-z0-9_-]{4,32}$, immutable)
+//   - gradeBracket: string (required, enum: 'Class 1-5' | 'Class 6-8' | 'Class 9-10' | 'Class 11-12' | 'Other')
+//   - usefulFeature: string (required, 1..64 chars)
+//   - learningExperience: int (required, 1..5)
+//   - perceivedUnderstanding: int (required, 1..5)
+//   - quote: string (required, 1..1200 chars)
+//   - publishConsent: bool (required, must be true)
+//   - approved: bool (required; only approved == true is publicly readable)
+//   - createdAt: int (required, >= 0, epoch timestamp in ms, immutable)
+//   Note: NO email, phone, or real name fields permitted.
+//
 // ============================================================================
 
 service cloud.firestore {
@@ -47,6 +107,17 @@ service cloud.firestore {
 
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        request.auth.token.moderator == true ||
+        (
+          request.auth.token.email == 'contactsandipta@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
     }
 
     function isOwner(userId) {
@@ -89,6 +160,31 @@ service cloud.firestore {
 
     function isValidMode(mode) {
       return mode is string && mode in ['race', 'coop'];
+    }
+
+    function isValidPilotEventId(eventId) {
+      return eventId is string && eventId.matches('^[A-Za-z0-9_-]{8,80}$');
+    }
+
+    function isValidFeedbackId(feedbackId) {
+      return feedbackId is string && feedbackId.matches('^[A-Za-z0-9_-]{8,64}$');
+    }
+
+    function isValidTestimonialId(testimonialId) {
+      return testimonialId is string && testimonialId.matches('^[A-Za-z0-9_-]{8,64}$');
+    }
+
+    function isValidPseudoId(pseudoId) {
+      return pseudoId is string && pseudoId.matches('^anon_[A-Za-z0-9_-]{4,32}$');
+    }
+
+    function isValidGradeBracket(bracket) {
+      return bracket is string &&
+        bracket in ['Class 1-5', 'Class 6-8', 'Class 9-10', 'Class 11-12', 'Other'];
+    }
+
+    function isValidRating(val) {
+      return val is int && val >= 1 && val <= 5;
     }
 
     // ========================================================================
@@ -183,6 +279,147 @@ service cloud.firestore {
         );
     }
 
+    function isValidPilotEvent(data, eventId) {
+      let requiredFields = [
+        'eventId',
+        'eventType',
+        'learnerPseudoId',
+        'timestampMs',
+        'provenance'
+      ];
+      let allowedFields = [
+        'eventId',
+        'eventType',
+        'learnerPseudoId',
+        'timestampMs',
+        'provenance',
+        'topicId',
+        'bloomLevel',
+        'sessionCode',
+        'metadata'
+      ];
+      let allowedEventTypes = [
+        'user_engaged',
+        'lesson_started',
+        'lesson_completed',
+        'pretest_completed',
+        'posttest_completed',
+        'adaptive_hint_triggered',
+        'adaptive_reteach_triggered',
+        'bloom_level_advanced',
+        'ai_feedback_received',
+        'user_returned'
+      ];
+
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isValidPilotEventId(eventId) &&
+        data.eventId is string &&
+        data.eventId == eventId &&
+        data.eventType is string &&
+        data.eventType in allowedEventTypes &&
+        isValidPseudoId(data.learnerPseudoId) &&
+        data.timestampMs is int &&
+        data.timestampMs >= 0 &&
+        data.provenance is string &&
+        data.provenance in ['live_app', 'server_validated'] &&
+        (!('topicId' in data) || isBoundedString(data.topicId, 1, 64)) &&
+        (!('bloomLevel' in data) || (data.bloomLevel is int && data.bloomLevel >= 1 && data.bloomLevel <= 6)) &&
+        (!('sessionCode' in data) || isBoundedString(data.sessionCode, 1, 32)) &&
+        (!('metadata' in data) || (
+          data.metadata is map &&
+          data.metadata.size() <= 8 &&
+          !data.metadata.keys().hasAny([
+            'rawScorePct',
+            'verifiedScore',
+            'scorePct',
+            'email',
+            'phone',
+            'fullName',
+            'name'
+          ])
+        ));
+    }
+
+    function isValidPilotFeedback(data, feedbackId) {
+      let allFields = [
+        'feedbackId',
+        'learnerPseudoId',
+        'gradeBracket',
+        'learningExperience',
+        'easeOfUse',
+        'usefulFeature',
+        'perceivedUnderstanding',
+        'aiTutorUsefulness',
+        'adaptiveExperience',
+        'likelihoodToReturn',
+        'writtenFeedback',
+        'suggestionsForImprovement',
+        'privacyNoticeAccepted',
+        'guardianConsentAccepted',
+        'publishConsent',
+        'status',
+        'createdAt'
+      ];
+
+      return hasRequiredFields(allFields) &&
+        hasOnlyAllowedFields(allFields) &&
+        isValidFeedbackId(feedbackId) &&
+        data.feedbackId is string &&
+        data.feedbackId == feedbackId &&
+        isValidPseudoId(data.learnerPseudoId) &&
+        isValidGradeBracket(data.gradeBracket) &&
+        isValidRating(data.learningExperience) &&
+        isValidRating(data.easeOfUse) &&
+        isBoundedString(data.usefulFeature, 1, 64) &&
+        isValidRating(data.perceivedUnderstanding) &&
+        isValidRating(data.aiTutorUsefulness) &&
+        isValidRating(data.adaptiveExperience) &&
+        isValidRating(data.likelihoodToReturn) &&
+        isBoundedString(data.writtenFeedback, 0, 1200) &&
+        isBoundedString(data.suggestionsForImprovement, 0, 1200) &&
+        data.privacyNoticeAccepted is bool &&
+        data.privacyNoticeAccepted == true &&
+        data.guardianConsentAccepted is bool &&
+        data.publishConsent is bool &&
+        data.status is string &&
+        data.status == 'pending_review' &&
+        data.createdAt is int &&
+        data.createdAt >= 0;
+    }
+
+    function isValidPublicTestimonial(data, testimonialId) {
+      let allFields = [
+        'testimonialId',
+        'learnerPseudoId',
+        'gradeBracket',
+        'usefulFeature',
+        'learningExperience',
+        'perceivedUnderstanding',
+        'quote',
+        'publishConsent',
+        'approved',
+        'createdAt'
+      ];
+
+      return hasRequiredFields(allFields) &&
+        hasOnlyAllowedFields(allFields) &&
+        isValidTestimonialId(testimonialId) &&
+        data.testimonialId is string &&
+        data.testimonialId == testimonialId &&
+        isValidPseudoId(data.learnerPseudoId) &&
+        isValidGradeBracket(data.gradeBracket) &&
+        isBoundedString(data.usefulFeature, 1, 64) &&
+        isValidRating(data.learningExperience) &&
+        isValidRating(data.perceivedUnderstanding) &&
+        isBoundedString(data.quote, 1, 1200) &&
+        data.publishConsent is bool &&
+        data.publishConsent == true &&
+        data.approved is bool &&
+        data.createdAt is int &&
+        data.createdAt >= 0;
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
@@ -208,6 +445,46 @@ service cloud.firestore {
       allow update: if isValidFriendInvite(request.resource.data, inviteId) &&
         isValidInviteStateTransition();
       allow delete: if false;
+    }
+
+    match /pilot_events/{eventId} {
+      // Zero-PII telemetry log feeding /pilot-evidence live counters.
+      // Append-only: clients may create valid pseudonymous events, never update or delete.
+      allow get: if isValidPilotEventId(eventId);
+      allow list: if true;
+
+      allow create: if isValidPilotEvent(request.resource.data, eventId);
+      allow update, delete: if false;
+    }
+
+    match /pilot_feedback/{feedbackId} {
+      // Private minor-safe survey submissions.
+      // - Unauthenticated visitors and ordinary signed-in students CANNOT read or scrape submissions.
+      // - Firebase Console and Admin SDK always bypass Security Rules to review/moderate feedback safely.
+      // - Verified authenticated admins (custom claim admin/moderator or verified bootstrap admin email)
+      //   may also read submissions for moderation, while client update/delete remain disabled.
+      allow get: if isValidFeedbackId(feedbackId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidPilotFeedback(request.resource.data, feedbackId);
+      allow update, delete: if false;
+    }
+
+    match /public_testimonials/{testimonialId} {
+      // Publicly displayable testimonials ONLY when explicitly approved (approved == true).
+      // Clients must filter with where('approved', '==', true) for public list queries.
+      // Only authenticated admins/moderators (or Firebase Console / Admin SDK) can create,
+      // update, or delete, and only when the learner explicitly granted publishConsent == true.
+      allow get: if isValidTestimonialId(testimonialId) &&
+        ((resource != null && resource.data.approved == true) || isAdmin());
+      allow list: if resource.data.approved == true || isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidPublicTestimonial(request.resource.data, testimonialId);
+      allow update: if isAdmin() &&
+        isValidPublicTestimonial(request.resource.data, testimonialId) &&
+        areImmutableFieldsUnchanged(['testimonialId', 'learnerPseudoId', 'createdAt']);
+      allow delete: if isAdmin();
     }
 
     // Default deny for all other paths

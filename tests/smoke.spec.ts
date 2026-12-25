@@ -235,4 +235,51 @@ test.describe("Learnescape v2 Full E2E Verification", () => {
     await page.reload();
     await expect(page.locator("body")).toContainText(/সাইন ইন|Log in/);
   });
+
+  test("10. Pilot evidence dashboard, printable report, CSV export & consent-moderated feedback", async ({ page }) => {
+    const resDash = await page.goto("/pilot-evidence");
+    expect(resDash?.status()).toBe(200);
+    const body = await page.locator("body").innerText();
+    expect(body).toContain("40");
+    expect(body).toContain("92.5%");
+    expect(body).toContain("77.5%");
+    expect(body).toContain("75%");
+    expect(body).toContain("85%");
+    expect(body).toContain("67.5%");
+    expect(body).toContain("Learning Score Improvement Has Not Yet Been Verified");
+    expect(body).toContain("No Published Testimonials Yet");
+    await expect(page.locator("body")).toContainText("user_engaged", { timeout: 12000 });
+
+    // Submit authentic consented feedback with embedded accidental PII to verify Guardrail redaction + moderation
+    await page.fill("#fb-written", "Adaptive hints helped me understand velocity. Contact test@mail.com");
+    await page.getByLabel(/Privacy Notice \(Required\)/i).check();
+    await page.getByLabel(/Optional Public Showcase Consent/i).check();
+    await page.getByRole("button", { name: "Submit Authentic Feedback" }).click();
+    await expect(page.locator("body")).toContainText("Feedback recorded cleanly");
+
+    // Visit /admin Feedback & Pilot Review tab, approve showcase quote, confirm unedited redacted text publishes cleanly
+    await page.goto("/demo-admin");
+    await expect(page).toHaveURL(/\/admin/, { timeout: 15000 });
+    await page.goto("/admin?tab=pilot-feedback");
+    await expect(page.locator("body")).toContainText("Adaptive hints helped me understand velocity");
+    await expect(page.locator("body")).toContainText("[REDACTED_EMAIL]");
+    await page.getByRole("button", { name: "Approve Public Showcase" }).first().click();
+
+    await page.goto("/pilot-evidence");
+    await expect(page.locator("body")).toContainText("Consented Showcase");
+    await expect(page.locator("body")).toContainText("Adaptive hints helped me understand velocity");
+
+    // Visit formal printable report & verify CSV download + all report sections
+    const resReport = await page.goto("/pilot-evidence/report");
+    expect(resReport?.status()).toBe(200);
+    const reportBody = await page.locator("body").innerText();
+    expect(reportBody).toContain("1. Executive Summary");
+    expect(reportBody).toContain("12–13. Methodological Limitations");
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export CSV" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("learnescape-pilot-validation-report.csv");
+  });
 });

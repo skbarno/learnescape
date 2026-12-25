@@ -28,6 +28,7 @@ import {
 } from "@/components/game/LabTaskPanels";
 import { getCreativeQuestionForChapter } from "@/lib/task-schemas";
 import { loadLearnerMemory, saveLearnerMemory } from "@/lib/learner-memory";
+import { recordPilotEvent } from "@/lib/pilot-evidence";
 import {
   loadVoiceSettings,
   saveVoiceSettings,
@@ -223,6 +224,16 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
   const pausedRef = useRef<boolean>(false);
   const cameraYawRef = useRef<number>(0);
   const dragStartRef = useRef<{ x: number; y: number; moved: boolean }>({ x: 0, y: 0, moved: false });
+
+  useEffect(() => {
+    recordPilotEvent({
+      eventType: "lesson_started",
+      handleOrId: user?.username || sessionId,
+      isSynthetic: user?.id === "tanvir-09-uuid",
+      topicId: room.id,
+      sessionCode: sessionId,
+    });
+  }, [room.id, sessionId, user?.id, user?.username]);
 
   useEffect(() => {
     completedRef.current = completedStations;
@@ -804,6 +815,13 @@ export const ScienceLabGame3D: React.FC<ScienceLabGame3DProps> = ({
       }
       setActiveStationNum(null);
       setIsEscapedAnim(true);
+      recordPilotEvent({
+        eventType: "lesson_completed",
+        handleOrId: user?.username || sessionId,
+        isSynthetic: user?.id === "tanvir-09-uuid",
+        topicId: room.id,
+        sessionCode: sessionId,
+      });
       worldRef.current?.setExitDoorOpen(true);
       playLabSfx("victory", voiceSettings.muted);
       showAlert(

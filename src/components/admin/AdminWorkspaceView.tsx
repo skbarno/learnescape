@@ -33,6 +33,14 @@ import {
   runSimulatedBaselineBenchmark,
 } from "@/lib/evaluation-harness";
 import { checkBackendHealth, requestServerPageOcr } from "@/lib/server-client";
+import { publishApprovedTestimonialToFirestore } from "@/lib/firebase-client";
+import {
+  PilotFeedbackSubmission,
+  aggregatePilotEvents,
+  loadLocalPilotEvents,
+  loadLocalPilotFeedback,
+  moderatePilotFeedback,
+} from "@/lib/pilot-evidence";
 import {
   DOCS_DEFAULT_SECTION_ORDER,
   DocsCmsConfig,
@@ -112,7 +120,8 @@ function AdminWorkspaceInner() {
     tabParam === "agents" ||
     tabParam === "curriculum" ||
     tabParam === "monitoring" ||
-    tabParam === "docs-cms"
+    tabParam === "docs-cms" ||
+    tabParam === "pilot-feedback"
       ? tabParam
       : "users";
   const [activeTab, setActiveTab] = useState<string>(validTab);
@@ -123,7 +132,8 @@ function AdminWorkspaceInner() {
       tabParam === "agents" ||
       tabParam === "curriculum" ||
       tabParam === "monitoring" ||
-      tabParam === "docs-cms"
+      tabParam === "docs-cms" ||
+      tabParam === "pilot-feedback"
     ) {
       setActiveTab(tabParam);
     }
@@ -158,6 +168,12 @@ function AdminWorkspaceInner() {
 
   // Tab 5: Docs CMS & Schedule
   const [docsCms, setDocsCms] = useState<DocsCmsConfig>(loadDocsCmsConfig);
+  const [pilotFeedbackList, setPilotFeedbackList] = useState<PilotFeedbackSubmission[]>(() =>
+    loadLocalPilotFeedback()
+  );
+  const [pilotTelemetryStats, setPilotTelemetryStats] = useState(() =>
+    aggregatePilotEvents(loadLocalPilotEvents())
+  );
   const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [sectionTitleDraft, setSectionTitleDraft] = useState("");
@@ -425,6 +441,7 @@ function AdminWorkspaceInner() {
           <TabsTrigger value="curriculum">{t("sidebar.admin_curriculum")}</TabsTrigger>
           <TabsTrigger value="monitoring">{t("sidebar.admin_telemetry")}</TabsTrigger>
           <TabsTrigger value="docs-cms">Docs CMS &amp; Schedule</TabsTrigger>
+          <TabsTrigger value="pilot-feedback">Feedback &amp; Pilot Review</TabsTrigger>
         </TabsList>
 
         {/* 1. Users & Roles */}
@@ -1138,6 +1155,134 @@ function AdminWorkspaceInner() {
               </div>
             );
           })()}
+        </TabsContent>
+
+        {/* 6. Pilot Feedback Moderation & Live Telemetry Inspection */}
+        <TabsContent value="pilot-feedback" className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <Card className="lg:col-span-8">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base">Learner Feedback &amp; Testimonial Moderation Queue</CardTitle>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setPilotFeedbackList(loadLocalPilotFeedback());
+                      setPilotTelemetryStats(aggregatePilotEvents(loadLocalPilotEvents()));
+                    }}
+                  >
+                    Refresh Queue
+                  </Button>
+                </div>
+                <CardDescription className="text-xs">
+                  Private feedback stays hidden from public routes. Only items where the learner granted showcase consent (`publishConsent: true`) can be approved for public testimonials — unedited and strictly pseudonymous.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                {pilotFeedbackList.length === 0 ? (
+                  <p className="text-muted-foreground py-4">
+                    No feedback submissions recorded in this browser yet. Learners can submit authentic feedback on `/pilot-evidence`.
+                  </p>
+                ) : (
+                  pilotFeedbackList.map((fb) => (
+                    <div key={fb.feedbackId} className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-mono text-primary font-semibold">
+                          {fb.learnerPseudoId} · {fb.gradeBracket} · {fb.usefulFeature}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant={fb.publishConsent ? "success" : "warning"}>
+                            {fb.publishConsent ? "Showcase Consent: YES" : "Private Only"}
+                          </Badge>
+                          <Badge variant="outline">{fb.status}</Badge>
+                        </div>
+                      </div>
+                      {fb.writtenFeedback && (
+                        <p className="text-foreground">&ldquo;{fb.writtenFeedback}&rdquo;</p>
+                      )}
+                      {fb.suggestionsForImprovement && (
+                        <p className="text-muted-foreground">Suggestion: {fb.suggestionsForImprovement}</p>
+                      )}
+                      <div className="text-[11px] text-muted-foreground">
+                        Exp: {fb.learningExperience}/5 · Ease: {fb.easeOfUse}/5 · Understanding: {fb.perceivedUnderstanding}/5 · Tutor: {fb.aiTutorUsefulness}/5 · Adaptive: {fb.adaptiveExperience}/5 · Return: {fb.likelihoodToReturn}/5
+                      </div>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!fb.publishConsent}
+                          onClick={async () => {
+                            const updated = moderatePilotFeedback(fb.feedbackId, "approved_public");
+                            setPilotFeedbackList(updated);
+                            const approvedItem = updated.find((x) => x.feedbackId === fb.feedbackId);
+                            if (approvedItem) {
+                              await publishApprovedTestimonialToFirestore(approvedItem);
+                            }
+                            toast({ title: "Approved unedited quote for public showcase", variant: "success" });
+                          }}
+                        >
+                          Approve Public Showcase
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setPilotFeedbackList(moderatePilotFeedback(fb.feedbackId, "private_only"));
+                            toast({ title: "Marked private only", variant: "success" });
+                          }}
+                        >
+                          Keep Private
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => {
+                            setPilotFeedbackList(moderatePilotFeedback(fb.feedbackId, "rejected"));
+                            toast({ title: "Feedback rejected/archived", variant: "default" });
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-4">
+              <CardHeader>
+                <CardTitle className="text-base">Live Telemetry Snapshot</CardTitle>
+                <CardDescription className="text-xs">
+                  Local + Firestore instrument summary (`pilot_events`)
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs font-mono">
+                <div className="flex justify-between">
+                  <span>Total Events:</span>
+                  <strong>{pilotTelemetryStats.totalEvents}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span>Unique Pseudonymous IDs:</span>
+                  <strong>{pilotTelemetryStats.uniqueLearnersCount}</strong>
+                </div>
+                <div className="border-t border-border pt-2 space-y-1 text-[11px]">
+                  {Object.entries(pilotTelemetryStats.countsByEvent).map(([k, v]) => (
+                    <div key={k} className="flex justify-between">
+                      <span className="text-muted-foreground">{k}</span>
+                      <span>{v}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="pt-2">
+                  <a href="/pilot-evidence" className="text-primary hover:underline font-sans font-medium">
+                    Open /pilot-evidence &rarr;
+                  </a>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
       </Tabs>
 

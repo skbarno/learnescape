@@ -28,6 +28,8 @@
 | **Commercial & Unicorn Case** | [https://learnescape.web.app/presentation](https://learnescape.web.app/presentation) | B2C / B2B / Publisher SDK pricing assumptions, FDE-G7 $100.1M ARR capacity scenario, competitor comparison matrix, team roster |
 | **Responsible AI & Guardrails** | [https://learnescape.web.app/security](https://learnescape.web.app/security) | Interactive PII redaction & prompt-injection tester, `@username` minors safety, learner memory Export/Delete, EN/BN parity |
 | **Live Diagnostics & Audit** | [https://learnescape.web.app/audit](https://learnescape.web.app/audit) | Runs real-time health, parity, RAG abstention, and simulation isolation verification in-browser |
+| **Pilot Evidence & Analytics** | [https://learnescape.web.app/pilot-evidence](https://learnescape.web.app/pilot-evidence) | Separates founder-reported 40-user adoption metrics (`92.5%` engaged, `77.5%` lesson, `75%` pre+post, `85%` AI adaptive, `67.5%` returning) from live pseudonymous Firestore telemetry (`pilot_events`) & consent-gated feedback |
+| **Pilot Validation Report** | [https://learnescape.web.app/pilot-evidence/report](https://learnescape.web.app/pilot-evidence/report) | Formal printable dossier with methodology, matched-score status disclosure, limitations, and PDF/CSV/JSON exports |
 | **AI Crawler / Bot Summaries** | [`/llms.txt`](https://learnescape.web.app/llms.txt) / [`/llms-full.txt`](https://learnescape.web.app/llms-full.txt) / [`/sitemap.xml`](https://learnescape.web.app/sitemap.xml) | Machine-readable structured index built specifically for automated Congress AI evaluation agents |
 
 ---

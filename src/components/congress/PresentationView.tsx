@@ -15,7 +15,10 @@ import {
   Layers,
   ArrowRight,
   CheckCircle2,
+  ClipboardCheck,
+  AlertTriangle,
 } from "lucide-react";
+import { REPORTED_USER_COHORT } from "@/lib/pilot-evidence";
 
 const COMPETITOR_ROWS = [
   {
@@ -73,6 +76,9 @@ export function PresentationView() {
               </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href="/demo">Launch 90s Live Demo</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/pilot-evidence">Pilot Evidence (N=40)</Link>
               </Button>
             </div>
           }
@@ -230,6 +236,69 @@ export function PresentationView() {
             <div className="rounded-lg border border-border bg-muted/25 p-3.5 space-y-1">
               <div className="font-semibold text-foreground">Core Pilot KPIs Tracked</div>
               <p>Normalized gain g = (post - pre)/(100 - pre), time-on-task fluency reduction, hint reliance, and cohort retention.</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Judge Evidence Walkthrough + Pilot Summary */}
+        <Card className="border-primary/25">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Badge variant="default">5-Stage Product Walkthrough &amp; Pilot Summary</Badge>
+              <div className="flex gap-2">
+                <Link href="/pilot-evidence" className="text-xs font-medium text-primary hover:underline">
+                  Open Pilot Dashboard &rarr;
+                </Link>
+                <Link href="/pilot-evidence/report" className="text-xs font-medium text-primary hover:underline">
+                  Open Validation Report &rarr;
+                </Link>
+              </div>
+            </div>
+            <CardTitle className="text-base flex items-center gap-2 pt-1">
+              <ClipboardCheck className="h-4 w-4 text-primary" />
+              <span>Diagnosis &rarr; Adaptive Lesson &rarr; AI Feedback &rarr; Assessment &rarr; Progress</span>
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Live architectural walkthrough alongside owner-reported 40-user baseline telemetry and honest limitation disclosures.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+              {[
+                { step: "1. Diagnosis", route: "/demo", detail: "4-probe baseline maps Bloom tier & fluency latency." },
+                { step: "2. Adaptive Lesson", route: "/app/tutor", detail: "4-quadrant policy separates 3.5s slip from 14s conceptual gap." },
+                { step: "3. AI Feedback", route: "/app/escape/phy-c9-ch01", detail: "Cited OpenStax/NCTB explanations + Sathi native Bangla voice & Khata check." },
+                { step: "4. Assessment", route: "/app/tutor", detail: "MCQ, 4-part CQ & matched Form A/B checks with Hake normalized gain g." },
+                { step: "5. Progress", route: "/pilot-evidence", detail: "Live Firestore telemetry + Cohort attrition + CSV/PDF audit exports." },
+              ].map((s) => (
+                <Link
+                  key={s.step}
+                  href={s.route}
+                  className="rounded-lg border border-border bg-muted/20 p-3 space-y-1 hover:border-primary/40 transition-colors"
+                >
+                  <div className="font-semibold text-primary">{s.step}</div>
+                  <p className="text-muted-foreground leading-relaxed">{s.detail}</p>
+                </Link>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {REPORTED_USER_COHORT.metrics.map((m) => (
+                <div key={m.key} className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5">
+                  <div className="text-[11px] text-amber-500 font-medium">Owner-Reported</div>
+                  <div className="text-lg font-bold font-mono text-foreground">{m.percentage}%</div>
+                  <div className="text-[11px] text-muted-foreground truncate" title={m.labelEn}>
+                    {m.count}/40 · {m.labelEn}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-lg border border-border bg-muted/20 p-3 flex items-start gap-2.5 text-muted-foreground">
+              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                <strong className="text-foreground">Honest Disclosure of Limitations:</strong> The 40-user adoption metrics above reflect founder-reported early counts prior to Firestore event instrumentation. Item-level matched Pre/Post score improvement is not yet verified in digital records, Firebase Console OAuth toggles require owner action, and external institutional school RCTs remain planned (`/docs/pilot-validation.md`).
+              </p>
             </div>
           </CardContent>
         </Card>

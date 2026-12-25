@@ -9,6 +9,7 @@ import { getCharacterById } from "@/lib/characters";
 import { NCTB_CLASSES, getSubjectsForClass } from "@/lib/curriculum-data";
 import { TOPIC_GRAPH } from "@/lib/rag-pipeline";
 import { loadLearnerMemory } from "@/lib/learner-memory";
+import { checkAndRecordReturningSession, recordPilotEvent } from "@/lib/pilot-evidence";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
@@ -79,6 +80,16 @@ export function StudentDashboardView() {
     try {
       const savedTasks = localStorage.getItem("l2s_today_tasks");
       if (savedTasks) setCompletedTasks(JSON.parse(savedTasks));
+
+      const isSynth = user?.id === "tanvir-09-uuid";
+      const ident = user?.username || user?.id || "learner";
+      recordPilotEvent({
+        eventType: "user_engaged",
+        handleOrId: ident,
+        isSynthetic: isSynth,
+        metadata: { route: "/app" },
+      });
+      checkAndRecordReturningSession(ident, isSynth);
 
       const mergedCoins = localStorage.getItem(GUEST_MERGED_NOTICE_KEY);
       if (mergedCoins) {

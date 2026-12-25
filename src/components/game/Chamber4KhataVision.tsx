@@ -15,6 +15,7 @@ import {
   Scan,
 } from "lucide-react";
 import { evaluateKhataSubmission, KhataEvaluationResult } from "@/lib/escape-room-generator";
+import { recordPilotEvent } from "@/lib/pilot-evidence";
 import { requestServerVisionGrade } from "@/lib/server-client";
 import { MathText } from "@/components/shared/MathText";
 import { MathKeyboardInput } from "@/components/shared/MathKeyboardInput";
@@ -187,6 +188,12 @@ export const Chamber4KhataVision: React.FC<Chamber4Props> = ({ data, onComplete 
 
     setResult(evalResult);
     setIsScanning(false);
+    recordPilotEvent({
+      eventType: "ai_feedback_received",
+      handleOrId: "khata_learner",
+      topicId: data.titleEn.slice(0, 64),
+      metadata: { channel: "khata_vision", mode: serverRes.mode },
+    });
 
     if (evalResult.verified && (!localMath || localMath.matched)) {
       setTimeout(() => {

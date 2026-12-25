@@ -92,6 +92,7 @@ const memoryMod = loadTsModule("@/lib/learner-memory");
 const evalMod = loadTsModule("@/lib/evaluation-harness");
 const bijoyMod = loadTsModule("@/lib/pdf-bijoy-detector");
 const docsCmsMod = loadTsModule("@/lib/docs-cms");
+const pilotMod = loadTsModule("@/lib/pilot-evidence");
 
 // 1. Adaptive 4-Quadrant & Contextual Latency Tests
 runCheck("4-Quadrant Q1 Fast+Correct escalation", "Adaptive Engine", () => {
@@ -279,6 +280,86 @@ runCheck("Docs CMS visibility toggle, schedule window & admin bypass", "Docs Gov
   );
   assert.equal(adminPreview.allowed, true);
   return "Visibility, schedule window & admin override verified";
+});
+
+runCheck("Pilot 40-user baseline math, unmatched honest zero & Pre=100% ceiling gain edge case", "Pilot Validation", () => {
+  const cohort = pilotMod.REPORTED_USER_COHORT;
+  assert.equal(cohort.totalReportedUsers, 40);
+  const byKey = Object.fromEntries(cohort.metrics.map((m) => [m.key, m.percentage]));
+  assert.equal(byKey.engagedUsers, 92.5);
+  assert.equal(byKey.completedLessonUsers, 77.5);
+  assert.equal(byKey.completedPreAndPostUsers, 75);
+  assert.equal(byKey.aiAdaptiveUsers, 85);
+  assert.equal(byKey.returningUsers, 67.5);
+
+  const empty = pilotMod.analyzeMatchedAssessments([]);
+  assert.equal(empty.verified, false);
+  assert.equal(empty.matchedCount, 0);
+
+  const matched = pilotMod.analyzeMatchedAssessments([
+    {
+      learnerId: "tanvir-09-uuid",
+      handle: "tanvir_09",
+      grade: "Class 10",
+      cohortCode: "DEMO",
+      avgPrePct: 33,
+      avgPostPct: 90,
+      normalizedGainG: 0.851,
+      totalAttempts: 5,
+      avgLatencyMs: 6000,
+      misconceptionCount: 0,
+      updatedAt: 1,
+    },
+    {
+      learnerId: "usr-real-1",
+      handle: "ayesha",
+      grade: "Class 9",
+      cohortCode: "PILOT",
+      avgPrePct: 40,
+      avgPostPct: 70,
+      normalizedGainG: 0.5,
+      totalAttempts: 6,
+      avgLatencyMs: 8000,
+      misconceptionCount: 0,
+      updatedAt: 2,
+    },
+    {
+      learnerId: "usr-real-2",
+      handle: "rafiq",
+      grade: "Class 9",
+      cohortCode: "PILOT",
+      avgPrePct: 100,
+      avgPostPct: 100,
+      normalizedGainG: 1,
+      totalAttempts: 4,
+      avgLatencyMs: 5000,
+      misconceptionCount: 0,
+      updatedAt: 3,
+    },
+  ]);
+  assert.equal(matched.verified, true);
+  assert.equal(matched.matchedCount, 2); // excludes tanvir-09
+  assert.equal(matched.edgeCasesCeilingCount, 1);
+  assert.equal(matched.avgPrePct, 70);
+  assert.equal(matched.avgPostPct, 85);
+  assert.equal(matched.avgNormalizedGainG, 0.5); // only usr-real-1 contributes to denominator
+  return "40-user rates exact; ceiling & synthetic exclusion verified";
+});
+
+runCheck("10-event pilot telemetry aggregator & pseudonymous PII IDs", "Pilot Telemetry", () => {
+  assert.equal(pilotMod.PILOT_EVENT_TYPES.length, 10);
+  const pseudo = pilotMod.makePseudonymousId("student@example.com");
+  assert.match(pseudo, /^anon_[A-Za-z0-9_-]{4,32}$/);
+  const agg = pilotMod.aggregatePilotEvents([
+    { eventId: "e1_123456", eventType: "user_engaged", learnerPseudoId: pseudo, timestampMs: 100, provenance: "live_app" },
+    { eventId: "e2_123456", eventType: "adaptive_hint_triggered", learnerPseudoId: pseudo, timestampMs: 200, provenance: "live_app" },
+    { eventId: "e3_123456", eventType: "user_returned", learnerPseudoId: pseudo, timestampMs: 300, provenance: "live_app" },
+  ]);
+  assert.equal(agg.totalEvents, 3);
+  assert.equal(agg.uniqueLearnersCount, 1);
+  assert.equal(agg.countsByEvent.user_engaged, 1);
+  assert.equal(agg.returningUsersRatePct, 100);
+  return "10 canonical events, pseudonym format & aggregation verified";
 });
 
 console.log(

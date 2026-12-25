@@ -119,6 +119,9 @@ export function SecurityView() {
               <p>
                 <strong className="text-foreground">3. Gemini API Tier Data-Handling Disclosure:</strong> Currently using Google AI Studio Gemini Free Tier for prototype/Congress evaluation (per Google API Terms, unpaid free-tier prompts may be used by Google to improve products). Upgrading the Worker billing project to Paid Tier 1 guarantees zero training on student queries under Cloud Data Processing Terms before school pilot rollout.
               </p>
+              <p>
+                <strong className="text-foreground">4. Pilot Telemetry &amp; Minors Feedback Rules (firestore.rules):</strong> `pilot_events` restricts writes to pseudonymous `anon_...` IDs, blocks client score-injection fields, and is immutable (`update/delete` denied); `pilot_feedback` blocks unauthenticated read/list scraping; `public_testimonials` renders only admin-approved consented entries.
+              </p>
             </CardContent>
           </Card>
         </div>
