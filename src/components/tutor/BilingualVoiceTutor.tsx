@@ -5,7 +5,7 @@ import { RAG_CURRICULUM_BANK } from "@/lib/rag-knowledge-base";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Volume2, Square, Mic, Globe } from "lucide-react";
+import { Volume2, Square, Mic, MicOff, Globe } from "lucide-react";
 
 type PersonaId = "coach" | "explorer" | "strategist";
 type VoiceLangMode = "banglish" | "english" | "bangla";
@@ -16,21 +16,21 @@ const PERSONAS: { id: PersonaId; name: string; pitch: number; rate: number; styl
     name: "Patient ESL Mentor",
     pitch: 1.0,
     rate: 0.92,
-    styleNote: "Slower pace calibrated with Common Voice South Asian ESL readability norms.",
+    styleNote: "Slower pace aligned with Common Voice Bengali/South Asian ESL prosody notes.",
   },
   {
     id: "explorer",
-    name: "Energetic Lab Partner",
-    pitch: 1.12,
-    rate: 1.05,
-    styleNote: "Upbeat intuition-first analogies for active engagement.",
+    name: "Intuition Coach",
+    pitch: 1.08,
+    rate: 1.02,
+    styleNote: "Clear conceptual examples and code-switched emphasis.",
   },
   {
     id: "strategist",
-    name: "Board Exam Strategist",
-    pitch: 0.94,
+    name: "Exam Strategist",
+    pitch: 0.95,
     rate: 0.96,
-    styleNote: "Focused, formula-precise cadence highlighting common exam pitfalls.",
+    styleNote: "Formula-focused pacing highlighting unit and sign pitfalls.",
   },
 ];
 
@@ -39,7 +39,10 @@ export const BilingualVoiceTutor: React.FC = () => {
   const [personaId, setPersonaId] = useState<PersonaId>("coach");
   const [langMode, setLangMode] = useState<VoiceLangMode>("banglish");
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [speechSupported, setSpeechSupported] = useState(true);
+  const [ttsSupported, setTtsSupported] = useState(true);
+  const [sttSupported, setSttSupported] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [spokenInput, setSpokenInput] = useState("");
 
   const topic = RAG_CURRICULUM_BANK.find((c) => c.id === topicId) || RAG_CURRICULUM_BANK[0];
   const persona = PERSONAS.find((p) => p.id === personaId) || PERSONAS[0];
@@ -52,12 +55,12 @@ export const BilingualVoiceTutor: React.FC = () => {
       : topic.eslVoiceScript.english;
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setSpeechSupported(false);
-      return;
-    }
+    if (typeof window === "undefined") return;
+    if (!("speechSynthesis" in window)) setTtsSupported(false);
+    const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+    setSttSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
     return () => {
-      window.speechSynthesis.cancel();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, []);
 
@@ -79,7 +82,6 @@ export const BilingualVoiceTutor: React.FC = () => {
     utter.onstart = () => setIsSpeaking(true);
     utter.onend = () => setIsSpeaking(false);
     utter.onerror = () => setIsSpeaking(false);
-
     window.speechSynthesis.speak(utter);
   };
 
@@ -90,22 +92,54 @@ export const BilingualVoiceTutor: React.FC = () => {
     setIsSpeaking(false);
   };
 
+  const handleVoiceInput = () => {
+    if (!sttSupported) return;
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+    };
+    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Rec) return;
+
+    const rec = new Rec();
+    rec.lang = langMode === "english" ? "en-US" : "bn-BD";
+    setIsListening(true);
+    rec.onresult = (event) => {
+      const text = event.results?.[0]?.[0]?.transcript || "";
+      setSpokenInput(text);
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+    rec.start();
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <Card className="lg:col-span-5">
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base flex items-center gap-2">
-              <Mic className="w-4 h-4 text-emerald-500" />
-              <span>Code-Switching ESL Voice Agent</span>
+              <Mic className="w-4 h-4 text-primary" />
+              <span>Bangla / English Voice Agent</span>
             </CardTitle>
-            <Badge variant="outline">Common Voice Spec</Badge>
+            <Badge variant="outline">Web Speech API</Badge>
           </div>
           <CardDescription className="text-xs">
-            Switch personas and code-switch seamlessly between Bangla and English scientific explanations.
+            Browser voice input/output with clean text fallback whenever browser speech APIs are unavailable.
           </CardDescription>
         </CardHeader>
-
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-foreground block">Select Concept</label>
@@ -115,7 +149,7 @@ export const BilingualVoiceTutor: React.FC = () => {
                 handleStop();
                 setTopicId(e.target.value);
               }}
-              className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs"
+              className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs"
             >
               {RAG_CURRICULUM_BANK.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -125,21 +159,44 @@ export const BilingualVoiceTutor: React.FC = () => {
             </select>
           </div>
 
-          <div className="space-y-2">
-            <span className="text-xs font-medium text-foreground block">Tutor Persona</span>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground block">Language Mode</label>
+            <div className="grid grid-cols-3 gap-2">
+              {(["banglish", "bangla", "english"] as VoiceLangMode[]).map((m) => (
+                <Button
+                  key={m}
+                  size="sm"
+                  variant={langMode === m ? "default" : "outline"}
+                  onClick={() => {
+                    handleStop();
+                    setLangMode(m);
+                  }}
+                >
+                  {m === "banglish" ? "Banglish" : m === "bangla" ? "বাংলা" : "English"}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground block">Voice Cadence</label>
             <div className="space-y-2">
               {PERSONAS.map((p) => (
                 <button
                   key={p.id}
-                  onClick={() => setPersonaId(p.id)}
-                  className={`w-full text-left p-3 rounded-lg border text-xs transition-colors ${
+                  type="button"
+                  onClick={() => {
+                    handleStop();
+                    setPersonaId(p.id);
+                  }}
+                  className={`w-full text-left p-2.5 rounded-lg border text-xs ${
                     personaId === p.id
-                      ? "border-primary bg-secondary"
-                      : "border-border bg-background hover:bg-secondary/40"
+                      ? "border-primary bg-primary/10"
+                      : "border-border bg-card hover:bg-muted/50"
                   }`}
                 >
                   <div className="font-semibold text-foreground">{p.name}</div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">{p.styleNote}</div>
+                  <div className="text-[11px] text-muted-foreground">{p.styleNote}</div>
                 </button>
               ))}
             </div>
@@ -148,63 +205,62 @@ export const BilingualVoiceTutor: React.FC = () => {
       </Card>
 
       <Card className="lg:col-span-7 flex flex-col justify-between">
-        <CardHeader className="border-b border-border pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Globe className="w-4 h-4 text-muted-foreground" />
-              <span>{topic.topic}</span>
-            </CardTitle>
-            <div className="flex gap-1.5">
-              {(
-                [
-                  { id: "banglish", label: "Code-Switch (BN+EN)" },
-                  { id: "english", label: "English" },
-                  { id: "bangla", label: "বাংলা" },
-                ] as { id: VoiceLangMode; label: string }[]
-              ).map((m) => (
-                <Button
-                  key={m.id}
-                  size="sm"
-                  variant={langMode === m.id ? "default" : "outline"}
-                  onClick={() => {
-                    handleStop();
-                    setLangMode(m.id);
-                  }}
-                >
-                  {m.label}
-                </Button>
-              ))}
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="p-6 space-y-5 flex-1">
-          <div className="p-5 rounded-xl border border-border bg-secondary/40 space-y-2">
-            <div className="text-[11px] font-mono uppercase text-muted-foreground">
-              Spoken Tutor Transcript ({persona.name})
-            </div>
-            <p className="text-sm sm:text-base leading-relaxed text-foreground">{scriptText}</p>
-          </div>
-
-          <div className="p-3.5 rounded-lg border border-border bg-card text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">Common Voice Prosody Profile: </span>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Globe className="w-4 h-4 text-primary" />
+            <span>Code-Switched Explanation &amp; Voice Practice</span>
+          </CardTitle>
+          <CardDescription className="text-xs">
             {topic.eslVoiceScript.commonVoiceAccentNote}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="p-4 rounded-xl border border-border bg-muted/30 text-sm leading-relaxed text-foreground">
+            {scriptText}
           </div>
 
-          <div className="flex items-center gap-3">
-            {!isSpeaking ? (
-              <Button onClick={handleSpeak} disabled={!speechSupported} className="gap-2">
-                <Volume2 className="w-4 h-4" />
-                <span>
-                  {speechSupported ? "Speak Explanation Aloud" : "Speech API Unavailable"}
-                </span>
+          <div className="flex flex-wrap gap-2">
+            {isSpeaking ? (
+              <Button size="sm" variant="destructive" onClick={handleStop} className="gap-1.5">
+                <Square className="h-3.5 w-3.5" />
+                <span>Stop Speech</span>
               </Button>
             ) : (
-              <Button variant="destructive" onClick={handleStop} className="gap-2">
-                <Square className="w-4 h-4" />
-                <span>Stop Speaking</span>
+              <Button size="sm" disabled={!ttsSupported} onClick={handleSpeak} className="gap-1.5">
+                <Volume2 className="h-3.5 w-3.5" />
+                <span>{ttsSupported ? "Listen Explanation" : "Speech Output Unavailable (Text Shown)"}</span>
               </Button>
             )}
+
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!sttSupported || isListening}
+              onClick={handleVoiceInput}
+              className="gap-1.5"
+            >
+              {sttSupported ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+              <span>
+                {!sttSupported
+                  ? "Mic Input Unavailable (Use Text Box)"
+                  : isListening
+                  ? "Listening..."
+                  : "Speak Question"}
+              </span>
+            </Button>
+          </div>
+
+          <div className="space-y-1.5 pt-2 border-t border-border">
+            <label className="text-xs font-medium text-foreground block">
+              Voice Transcript / Text Fallback Practice:
+            </label>
+            <textarea
+              rows={2}
+              value={spokenInput}
+              onChange={(e) => setSpokenInput(e.target.value)}
+              placeholder="Voice transcript appears here, or type your explanation..."
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs"
+            />
           </div>
         </CardContent>
       </Card>

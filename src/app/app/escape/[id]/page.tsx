@@ -4,6 +4,7 @@ import { EscapeClient } from "./EscapeClient";
 
 export function generateStaticParams() {
   return [
+    { id: "phy-c9-ch01" },
     { id: "phy-c10-ch02" },
     { id: "phy-c10-ch04" },
     { id: "chem-c10-ch05" },

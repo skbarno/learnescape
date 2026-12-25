@@ -5,6 +5,9 @@ export interface Chapter {
   titleBn: string;
   summaryEn: string;
   summaryBn: string;
+  editionYear?: number;
+  sourceBookBn?: string;
+  bookPageRange?: string;
   isUnlocked: boolean;
   masteryPercent: number;
   themeSlug: "chemistry_lab" | "bengal_archive" | "orbital_station" | "crypto_vault" | "biology_cell";
@@ -77,25 +80,110 @@ export const NCTB_CLASSES = [
 export const SUBJECTS_CLASS_10: Subject[] = [
   {
     id: "sub-c10-phy",
-    code: "PHY101",
+    code: "PHY910",
     nameEn: "Physics",
     nameBn: "পদার্থবিজ্ঞান",
     iconName: "Zap",
-    classNumber: 10,
+    classNumber: 9,
     chapters: [
+      {
+        id: "phy-c9-ch01",
+        chapterNumber: 1,
+        titleEn: "Physical Quantities And Their Measurement",
+        titleBn: "ভৌত রাশি এবং তাদের পরিমাপ",
+        summaryEn:
+          "7 SI base units, prefixes, dimensional equation [F] = [MLT^-2], slide calipers (VC = 0.1 mm), screw gauge (LC = 0.01 mm), and relative error (NCTB 2026 Ed., pp. 1-31).",
+        summaryBn:
+          "৭টি মৌলিক SI একক, উপসর্গ, মাত্রা সমীকরণ [F] = [MLT^-2], ভার্নিয়ার স্কেল, স্ক্রু-গেইজ ও পরিমাপের আপেক্ষিক ত্রুটি (NCTB ২০২৬ সংস্করণ, পৃষ্ঠা ১-৩১)।",
+        editionYear: 2026,
+        sourceBookBn: "NCTB পদার্থবিজ্ঞান (৯ম-১০ম শ্রেণি), ২০২৬",
+        bookPageRange: "পৃষ্ঠা ১-৩১",
+        isUnlocked: true,
+        masteryPercent: 0,
+        themeSlug: "orbital_station",
+        totalTimeMinutes: 12,
+        xpReward: 350,
+        keyFormulas: ["$L = M + V \\times VC$", "$VC = \\frac{1\\,\\text{mm}}{10} = 0.1\\,\\text{mm}$", "$[F] = [MLT^{-2}]$", "$\\text{Relative Error} = \\frac{\\Delta x}{x}$"],
+        chambers: {
+          chamber1: {
+            titleEn: "SI Base Units",
+            titleBn: "মৌলিক রাশি ও একক",
+            questionEn: "Which of the following represents the dimensional equation of Force ($F = ma$)?",
+            questionBn: "নিচের কোনটি বল ($F = ma$)-এর সঠিক মাত্রা সমীকরণ?",
+            options: [
+              { id: "a", textEn: "$[MLT^{-2}]$", textBn: "$[MLT^{-2}]$", isCorrect: true },
+              { id: "b", textEn: "$[ML^2T^{-2}]$", textBn: "$[ML^2T^{-2}]$", isCorrect: false },
+              { id: "c", textEn: "$[ML^{-1}T^{-2}]$", textBn: "$[ML^{-1}T^{-2}]$", isCorrect: false },
+              { id: "d", textEn: "$[MLT^{-1}]$", textBn: "$[MLT^{-1}]$", isCorrect: false },
+            ],
+          },
+          chamber2: {
+            titleEn: "Vernier Constant Lock",
+            titleBn: "ভার্নিয়ার ধ্রুবক গণনা",
+            promptEn:
+              "If 10 vernier scale divisions equal 9 main scale divisions (each $1\\,\\text{mm}$), find the vernier constant ($VC = \\frac{s}{n}$) in $\\text{mm}$ (enter decimal number e.g. 0.1).",
+            promptBn:
+              "ভার্নিয়ার স্কেলের ১০ ভাগ মূল স্কেলের ৯ ভাগের ($s = 1\\,\\text{mm}$) সমান হলে ভার্নিয়ার ধ্রুবক ($VC = \\frac{s}{n}$) কত $\\text{mm}$ হবে? (দশমিক সংখ্যা লিখো, যেমন 0.1)",
+            puzzleType: "numeric",
+            correctAnswer: "0.1",
+            hintEn: "Use $VC = \\frac{1\\,\\text{mm}}{10}$.",
+            hintBn: "সূত্র ব্যবহার করো: $VC = \\frac{1\\,\\text{mm}}{10}$।",
+          },
+          chamber3: {
+            titleEn: "Measurement Error Check",
+            titleBn: "ত্রুটি ও সূক্ষ্মতা যাচাই",
+            scenarioEn:
+              "A student measures a cube edge as $L = 10\\,\\text{cm}$ with $\\pm 0.2\\,\\text{cm}$ error. How does percentage error affect cube volume $V = L^3$?",
+            scenarioBn:
+              "একটি ঘনকের বাহু $L = 10\\,\\text{cm}$ পরিমাপে $\\pm 0.2\\,\\text{cm}$ ($2\\%$) ত্রুটি হলে আয়তন $V = L^3$ নির্ণয়ে শতকরা সর্বোচ্চ ত্রুটি কত হবে?",
+            choices: [
+              {
+                id: "c1",
+                textEn: "$3 \\times 2\\% = 6\\%$ approximate error in volume",
+                textBn: "আয়তনে প্রায় $3 \\times 2\\% = 6\\%$ ত্রুটি হবে",
+                isCorrect: true,
+                feedbackEn: "Volume scales with $L^3$, so relative error multiplies by power 3 ($6\\%$).",
+                feedbackBn: "সঠিক! $V = L^3$ হওয়ায় ত্রুটির শতকরা হার ঘাত ৩ দিয়ে গুণ হয়ে $6\\%$ হয়।",
+              },
+              {
+                id: "c2",
+                textEn: "Only $2\\%$ error unchanged",
+                textBn: "কেবল $2\\%$ ত্রুটি অপরিবর্তিত থাকবে",
+                isCorrect: false,
+                feedbackEn: "When multiplying three lengths ($L \\times L \\times L$), relative errors add up.",
+                feedbackBn: "ভুল: তিনটি দৈর্ঘ্য গুণ করলে আপেক্ষিক ত্রুটিগুলো যোগ হয়ে ৩ গুণ হয়।",
+              },
+            ],
+          },
+          chamber4: {
+            titleEn: "Creative & Paper Proof: Screw Gauge",
+            titleBn: "খাতায় সমাধান: স্ক্রু-গজ ও ব্যাস নির্ণয়",
+            problemEn:
+              "On paper, draw a labeled sketch or write full steps finding diameter $d = L + N \\times LC$ when main scale reads $2\\,\\text{mm}$, circular scale is at $35$, pitch $= 1\\,\\text{mm}$, and divisions $= 100$.",
+            problemBn:
+              "তোমার খাতায় লেখো: একটি স্ক্রু-গজের রৈখিক স্কেল পাঠ $2\\,\\text{mm}$, বৃত্তাকার স্কেলের ভাগ সংখ্যা $35$, পিচ $1\\,\\text{mm}$ ও মোট ভাগ $100$ হলে তারটির ব্যাস $d = L + N \\times LC$ নির্ণয় করো।",
+            sampleSolutionEn: "LC = 1/100 = 0.01 mm; d = 2 + 35 * 0.01 = 2.35 mm.",
+            sampleSolutionBn: "নূন্যতম গণনা LC = 1/100 = 0.01 mm; ব্যাস d = 2 + (35 × 0.01) = 2.35 mm।",
+            requiredKeywords: ["0.01", "2.35"],
+          },
+        },
+      },
       {
         id: "phy-c10-ch02",
         chapterNumber: 2,
-        titleEn: "Motion & Kinematics",
-        titleBn: "গতি ও গতিবিদ্যা",
-        summaryEn: "Scalars and vectors, equations of motion, acceleration due to gravity, graphical analysis of velocity-time diagrams.",
-        summaryBn: "স্কেলার ও ভেক্টর রাশি, গতির সমীকরণমালা, অভিকর্ষজ ত্বরণ, বেগ-সময় লেখচিত্র বিশ্লেষণ।",
+        titleEn: "Motion",
+        titleBn: "গতি",
+        summaryEn: "Scalar and vector quantities, uniform acceleration equations, falling body laws (Galileo), and velocity-time graphs (NCTB 2026 Ed., pp. 32-61).",
+        summaryBn: "স্কেলার ও ভেক্টর রাশি, সমত্বরণে গতির সমীকরণ, গ্যালিলিওর পড়ন্ত বস্তুর সূত্র ও বেগ-সময় লেখচিত্র (NCTB ২০২৬ সংস্করণ, পৃষ্ঠা ৩২-৬১)।",
+        editionYear: 2026,
+        sourceBookBn: "NCTB পদার্থবিজ্ঞান (৯ম-১০ম শ্রেণি), ২০২৬",
+        bookPageRange: "পৃষ্ঠা ৩২-৬১",
         isUnlocked: true,
         masteryPercent: 85,
         themeSlug: "orbital_station",
         totalTimeMinutes: 20,
         xpReward: 350,
-        keyFormulas: ["v = u + at", "s = ut + 0.5at^2", "v^2 = u^2 + 2as", "s = ((u + v)/2) * t"],
+        keyFormulas: ["$v = u + at$", "$s = ut + \\frac{1}{2}at^2$", "$v^2 = u^2 + 2as$", "$h = \\frac{1}{2}gt^2$"],
         chambers: {
           chamber1: {
             titleEn: "Chamber 1: Gravitational Vector Lock",
@@ -146,8 +234,11 @@ export const SUBJECTS_CLASS_10: Subject[] = [
         chapterNumber: 4,
         titleEn: "Work, Power & Energy",
         titleBn: "কাজ, ক্ষমতা ও শক্তি",
-        summaryEn: "Kinetic and potential energy conservation, mechanical power, efficiency calculations, work done against gravity.",
-        summaryBn: "গতিশক্তি ও বিভব শক্তির নিত্যতা সূত্র, যান্ত্রিক ক্ষমতা, কর্মদক্ষতা হিসাব, অভিকর্ষের বিপরীতে সম্পাদিত কাজ।",
+        summaryEn: "Kinetic and potential energy conservation, mechanical power, efficiency calculations, work done against gravity (NCTB 2026 Ed., pp. 98-126).",
+        summaryBn: "গতিশক্তি ও বিভব শক্তির নিত্যতা সূত্র, যান্ত্রিক ক্ষমতা, কর্মদক্ষতা হিসাব, অভিকর্ষের বিপরীতে সম্পাদিত কাজ (NCTB ২০২৬ সংস্করণ, পৃষ্ঠা ৯৮-১২৬)।",
+        editionYear: 2026,
+        sourceBookBn: "NCTB পদার্থবিজ্ঞান (৯ম-১০ম শ্রেণি), ২০২৬",
+        bookPageRange: "পৃষ্ঠা ৯৮-১২৬",
         isUnlocked: true,
         masteryPercent: 62,
         themeSlug: "orbital_station",
@@ -435,78 +526,9 @@ export const LEADERBOARD_CLASS_10 = [
 ];
 
 export function getSubjectsForClass(classNumber: number): Subject[] {
-  if (classNumber === 10 || classNumber === 9) {
+  if (classNumber === 9 || classNumber === 10) {
     return SUBJECTS_CLASS_10.map((sub) => ({ ...sub, classNumber }));
   }
-
-  const labelEn =
-    classNumber === 99
-      ? "Higher Ed / Custom"
-      : `Class ${classNumber}`;
-  const labelBn =
-    classNumber === 99
-      ? "উচ্চশিক্ষা / স্ব-উদ্যোগ"
-      : `${classNumber}ম শ্রেণি`;
-
-  if (classNumber <= 5) {
-    return [
-      {
-        ...SUBJECTS_CLASS_10[0],
-        id: `sub-c${classNumber}-sci`,
-        code: `SCI${classNumber}01`,
-        nameEn: `Primary Science (${labelEn})`,
-        nameBn: `প্রাথমিক বিজ্ঞান (${labelBn})`,
-        classNumber,
-        chapters: SUBJECTS_CLASS_10[0].chapters.slice(0, 1).map((ch) => ({
-          ...ch,
-          titleEn: "Force, Motion & Everyday Machines",
-          titleBn: "বল, গতি ও দৈনন্দিন যন্ত্রপাতি",
-        })),
-      },
-      {
-        ...SUBJECTS_CLASS_10[2],
-        id: `sub-c${classNumber}-math`,
-        code: `MAT${classNumber}02`,
-        nameEn: `Elementary Mathematics (${labelEn})`,
-        nameBn: `প্রাথমিক গণিত (${labelBn})`,
-        classNumber,
-      },
-    ];
-  }
-
-  return SUBJECTS_CLASS_10.map((sub, idx) => ({
-    ...sub,
-    id: `${sub.id}-c${classNumber}`,
-    code: `${sub.code.slice(0, 3)}${classNumber === 99 ? "HE" : classNumber}0${idx + 1}`,
-    nameEn: `${sub.nameEn} (${labelEn})`,
-    nameBn: `${sub.nameBn} (${labelBn})`,
-    classNumber,
-  }));
+  // Honest empty state: no fake/cloned chapters for unloaded classes
+  return [];
 }
-
-export const TEACHER_BATCHES = [
-  {
-    id: "batch-sc10b",
-    name: "Class 10 Science - Section B",
-    joinCode: "SC10B",
-    totalStudents: 38,
-    activeMissions: 2,
-    averageMastery: 74,
-    students: [
-      { id: "s1", name: "Tanvir Ahmed", handle: "@tanvir_09", completedMissions: 4, lastActive: "12m ago", khataScore: 95, status: "Submitted" },
-      { id: "s2", name: "Sadia Rahman", handle: "@sadia_coder", completedMissions: 5, lastActive: "1h ago", khataScore: 98, status: "Submitted" },
-      { id: "s3", name: "Farhan Kabir", handle: "@farhan_ssc26", completedMissions: 5, lastActive: "25m ago", khataScore: 100, status: "Submitted" },
-      { id: "s4", name: "Nafis Imtiaz", handle: "@nafis_physics", completedMissions: 3, lastActive: "3h ago", khataScore: 82, status: "Pending Review" },
-      { id: "s5", name: "Zubair Hossain", handle: "@zubair_h", completedMissions: 2, lastActive: "1d ago", khataScore: 71, status: "Needs Practice" },
-    ],
-  },
-  {
-    id: "batch-sc9a",
-    name: "Class 9 Physics - Morning Squad",
-    joinCode: "PHY9M",
-    totalStudents: 42,
-    activeMissions: 1,
-    averageMastery: 69,
-    students: [],
-  },
-];

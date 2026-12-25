@@ -4,6 +4,35 @@ import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLanguage } from "@/lib/language-context";
 import { NCTB_CLASSES, getSubjectsForClass, Subject } from "@/lib/curriculum-data";
+import { NCTB_PHYSICS_2026_BOOK } from "@/lib/nctb-physics-2026";
+import {
+  TOPIC_GRAPH,
+  getFullCurriculumIndex,
+  ingestCustomDocument,
+  QUESTION_BANK,
+} from "@/lib/rag-pipeline";
+import {
+  DEFAULT_AGENT_SETTINGS,
+  loadAgentSettings,
+  saveAgentSettings,
+} from "@/lib/agent-settings";
+import {
+  detectLegacyBijoyGarbage,
+  BijoyDetectionReport,
+  loadDraftQuestionQueue,
+  saveDraftQuestionQueue,
+  IngestedDraftQuestion,
+} from "@/lib/pdf-bijoy-detector";
+import {
+  loadReportedProblems,
+  resolveReportedProblem,
+  ReportedQuestionRecord,
+} from "@/lib/task-schemas";
+import {
+  runBilingualParityAudit,
+  runSimulatedBaselineBenchmark,
+} from "@/lib/evaluation-harness";
+import { checkBackendHealth, requestServerPageOcr } from "@/lib/server-client";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
@@ -21,16 +50,24 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { PlusCircle, Users, Layers, Activity, ShieldCheck } from "lucide-react";
+import {
+  PlusCircle,
+  Users,
+  Layers,
+  Activity,
+  ShieldCheck,
+  SlidersHorizontal,
+  Upload,
+} from "lucide-react";
 
 interface PlatformUserRow {
   id: string;
   name: string;
   handle: string;
-  role: "Student" | "Teacher" | "Admin";
+  role: "Student" | "Admin";
   institution: string;
   status: "Verified" | "Flagged";
 }
@@ -42,14 +79,6 @@ const INITIAL_USERS: PlatformUserRow[] = [
     handle: "@tanvir_09",
     role: "Student",
     institution: "Dhaka Residential Model College",
-    status: "Verified",
-  },
-  {
-    id: "u2",
-    name: "Master Rafiqul Islam",
-    handle: "@rafiqul_physics",
-    role: "Teacher",
-    institution: "Motijheel Ideal School & College",
     status: "Verified",
   },
   {
@@ -68,27 +97,93 @@ function AdminWorkspaceInner() {
   const { toast } = useToast();
 
   const tabParam = searchParams.get("tab");
-  const [activeTab, setActiveTab] = useState<string>(
-    tabParam === "users" || tabParam === "telemetry" ? tabParam : "curriculum"
-  );
+  const validTab =
+    tabParam === "users" ||
+    tabParam === "agents" ||
+    tabParam === "curriculum" ||
+    tabParam === "monitoring"
+      ? tabParam
+      : "users";
+  const [activeTab, setActiveTab] = useState<string>(validTab);
 
   useEffect(() => {
-    if (tabParam === "users" || tabParam === "telemetry") {
+    if (
+      tabParam === "users" ||
+      tabParam === "agents" ||
+      tabParam === "curriculum" ||
+      tabParam === "monitoring"
+    ) {
       setActiveTab(tabParam);
     }
   }, [tabParam]);
 
+  // Tab 1: Users & Roles
+  const [users, setUsers] = useState<PlatformUserRow[]>(INITIAL_USERS);
+  const [roleFilter, setRoleFilter] = useState<string>("All");
+
+  // Tab 2: Agent Settings
+  const [agentSettings, setAgentSettings] = useState(loadAgentSettings);
+
+  // Tab 3: Curriculum & RAG Ingestion
   const [selectedClass, setSelectedClass] = useState<number>(10);
   const [customChapters, setCustomChapters] = useState<
     Record<string, { id: string; title: string; num: number }[]>
   >({});
   const [addTargetSubject, setAddTargetSubject] = useState<Subject | null>(null);
   const [newChapterTitle, setNewChapterTitle] = useState("");
+  const [ragTitle, setRagTitle] = useState("");
+  const [ragTopicId, setRagTopicId] = useState(TOPIC_GRAPH[0].topicId);
+  const [ragBody, setRagBody] = useState("");
+  const [chunkCount, setChunkCount] = useState(() => getFullCurriculumIndex().length);
+  const [bijoyReport, setBijoyReport] = useState<BijoyDetectionReport | null>(null);
+  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
+  const [editionYear, setEditionYear] = useState<number>(2026);
+  const [draftQueue, setDraftQueue] = useState<IngestedDraftQuestion[]>([]);
+  const [reportedQueue, setReportedQueue] = useState<ReportedQuestionRecord[]>([]);
 
-  const [users, setUsers] = useState<PlatformUserRow[]>(INITIAL_USERS);
-  const [roleFilter, setRoleFilter] = useState<string>("All");
+  // Tab 4: Monitoring
+  const [healthStatus, setHealthStatus] = useState("Checking Cloudflare Worker proxy...");
+  const parity = runBilingualParityAudit();
+  const sim = runSimulatedBaselineBenchmark(30, 8);
+
+  useEffect(() => {
+    checkBackendHealth().then((h) => setHealthStatus(h.statusText));
+    setDraftQueue(loadDraftQuestionQueue());
+    setReportedQueue(loadReportedProblems());
+  }, []);
 
   const subjects = getSubjectsForClass(selectedClass);
+
+  const toggleUserStatus = (id: string) => {
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === id
+          ? { ...u, status: u.status === "Verified" ? "Flagged" : "Verified" }
+          : u
+      )
+    );
+    toast({
+      title: language === "bn" ? "অ্যাকাউন্ট অবস্থা পরিবর্তিত" : "Account status updated",
+      variant: "success",
+    });
+  };
+
+  const handleSaveAgentSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = saveAgentSettings(agentSettings);
+    setAgentSettings(saved);
+    toast({
+      title: "Agent thresholds updated",
+      description: `Slip <= ${saved.slipLatencyMs}ms, Fluency <= ${saved.fluencyLatencyMs}ms, Abstain < ${saved.ragAbstentionThreshold}.`,
+      variant: "success",
+    });
+  };
+
+  const handleResetAgentSettings = () => {
+    const reset = saveAgentSettings(DEFAULT_AGENT_SETTINGS);
+    setAgentSettings(reset);
+    toast({ title: "Agent settings reset to defaults", variant: "success" });
+  };
 
   const handleAddChapter = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,16 +208,22 @@ function AdminWorkspaceInner() {
     setAddTargetSubject(null);
   };
 
-  const toggleUserStatus = (id: string) => {
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === id
-          ? { ...u, status: u.status === "Verified" ? "Flagged" : "Verified" }
-          : u
-      )
-    );
+  const handleIngestPassage = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ragTitle.trim() || !ragBody.trim()) return;
+    const node = TOPIC_GRAPH.find((n) => n.topicId === ragTopicId) || TOPIC_GRAPH[0];
+    const created = ingestCustomDocument({
+      title: ragTitle.trim(),
+      rawText: ragBody.trim(),
+      subject: node.subject,
+      grade: `Class ${selectedClass}`,
+      topicName: node.titleEn,
+    });
+    setChunkCount(getFullCurriculumIndex().length);
+    setRagTitle("");
+    setRagBody("");
     toast({
-      title: language === "bn" ? "অ্যাকাউন্ট অবস্থা পরিবর্তিত" : "Account status updated",
+      title: `Ingested ${created.length} chunk(s) into vector index`,
       variant: "success",
     });
   };
@@ -179,45 +280,354 @@ function AdminWorkspaceInner() {
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
       <PageHeader
         badge="contactsandipta@gmail.com"
-        title={language === "bn" ? "অ্যাডমিন কন্ট্রোল ও সিলেবাস" : "System Administration"}
+        title={language === "bn" ? "সিস্টেম অ্যাডমিনিস্ট্রেশন" : "System Administration"}
         description={
           language === "bn"
-            ? "১ম থেকে ১২শ শ্রেণির সিলেবাস, ব্যবহারকারী এবং এআই সিস্টেম পরিচালনা করুন।"
-            : "Manage NCTB Class 1-12 curriculum topics, user roles, and AI pipeline configuration."
+            ? "ব্যবহারকারী, এজেন্ট থ্রেশহোল্ড, কারিকুলাম র‍্যাগ ইনজেশন এবং সিস্টেম মনিটরিং।"
+            : "Manage users and roles, agent difficulty thresholds, curriculum RAG ingestion, and live monitoring."
         }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
-          label={language === "bn" ? "পাঠ্যক্রম স্তর" : "Curriculum Levels"}
-          value={NCTB_CLASSES.length}
+          label="RAG Indexed Chunks"
+          value={chunkCount}
+          hint={`${QUESTION_BANK.length} bilingual curriculum questions`}
           icon={<Layers className="h-4 w-4" />}
           accent
         />
         <StatCard
-          label={language === "bn" ? "সক্রিয় অ্যাকাউন্ট" : "Managed Accounts"}
+          label="Managed Accounts"
           value={users.length}
           icon={<Users className="h-4 w-4" />}
         />
         <StatCard
-          label={language === "bn" ? "এআই মডিউল" : "AI Tutor Modes"}
-          value="5"
+          label="EN / BN Parity"
+          value={`${parity.bilingualCoveragePct}%`}
           icon={<Activity className="h-4 w-4" />}
         />
       </div>
 
+      {/* Exact 4 Admin Tabs per Section 9 */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="curriculum">{t("sidebar.admin_curriculum")}</TabsTrigger>
+        <TabsList className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="users">{t("sidebar.admin_users")}</TabsTrigger>
-          <TabsTrigger value="telemetry">{t("sidebar.admin_telemetry")}</TabsTrigger>
+          <TabsTrigger value="agents">{t("sidebar.admin_agents")}</TabsTrigger>
+          <TabsTrigger value="curriculum">{t("sidebar.admin_curriculum")}</TabsTrigger>
+          <TabsTrigger value="monitoring">{t("sidebar.admin_telemetry")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="curriculum" className="space-y-4">
+        {/* 1. Users & Roles */}
+        <TabsContent value="users" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="type-h2 text-foreground">User &amp; Role Governance</h2>
+            <div className="w-44">
+              <Select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                <option value="All">All Roles</option>
+                <option value="Student">Student</option>
+                <option value="Admin">Admin</option>
+              </Select>
+            </div>
+          </div>
+          <DataTable columns={userColumns} data={filteredUsers} rowKey={(u) => u.id} />
+        </TabsContent>
+
+        {/* 2. Agent Settings */}
+        <TabsContent value="agents" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-primary" />
+                <span>4-Quadrant Difficulty &amp; RAG Abstention Thresholds</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Controls DifficultyControllerAgent latency cutoffs and RetrieverAgent minimum similarity cutoff.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSaveAgentSettings} className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <FormField id="slip-ms" label="Rapid Slip Cutoff (ms)">
+                  <Input
+                    id="slip-ms"
+                    type="number"
+                    value={agentSettings.slipLatencyMs}
+                    onChange={(e) =>
+                      setAgentSettings((s) => ({ ...s, slipLatencyMs: Number(e.target.value) }))
+                    }
+                  />
+                </FormField>
+                <FormField id="fluency-ms" label="Fluency Cutoff (ms)">
+                  <Input
+                    id="fluency-ms"
+                    type="number"
+                    value={agentSettings.fluencyLatencyMs}
+                    onChange={(e) =>
+                      setAgentSettings((s) => ({ ...s, fluencyLatencyMs: Number(e.target.value) }))
+                    }
+                  />
+                </FormField>
+                <FormField id="abstain-cut" label="RAG Abstention Threshold (0.05-0.45)">
+                  <Input
+                    id="abstain-cut"
+                    type="number"
+                    step="0.01"
+                    value={agentSettings.ragAbstentionThreshold}
+                    onChange={(e) =>
+                      setAgentSettings((s) => ({
+                        ...s,
+                        ragAbstentionThreshold: Number(e.target.value),
+                      }))
+                    }
+                  />
+                </FormField>
+                <div className="sm:col-span-3 flex flex-wrap gap-2 pt-2">
+                  <Button type="submit" size="sm">
+                    Save Agent Settings
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={handleResetAgentSettings}>
+                    Reset Defaults
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 3. Curriculum Ingestion Manager */}
+        <TabsContent value="curriculum" className="space-y-6">
+          {/* RAG Ingestion Card */}
+          <Card className="border-primary/25">
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Upload className="h-4 w-4 text-primary" />
+                <span>Curriculum RAG Chunk Ingestion Manager</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Parse, chunk, embed, and append curriculum passages directly into the vector index. Total indexed chunks: {chunkCount}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleIngestPassage} className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    value={ragTitle}
+                    onChange={(e) => setRagTitle(e.target.value)}
+                    placeholder="Document title (e.g. OpenStax Kinematics Sec 3.4)"
+                  />
+                  <Select value={ragTopicId} onChange={(e) => setRagTopicId(e.target.value)}>
+                    {TOPIC_GRAPH.map((tNode) => (
+                      <option key={tNode.topicId} value={tNode.topicId}>
+                        {tNode.subject}: {tNode.titleEn}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <textarea
+                  rows={3}
+                  value={ragBody}
+                  onChange={(e) => setRagBody(e.target.value)}
+                  placeholder="Paste curriculum passage text here to chunk & index..."
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" size="sm">
+                    Parse, Chunk &amp; Index Passage ({editionYear})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const sample = ragBody || "Avgvi evsjv eB ‡kÖwY MwZ";
+                      const rep = detectLegacyBijoyGarbage(sample);
+                      setBijoyReport(rep);
+                      if (rep.hasCorruptBijoyText && ragBody.trim()) {
+                        const ocr = await requestServerPageOcr({
+                          fileName: ragTitle || "bijoy-snippet.txt",
+                          rawText: ragBody,
+                        });
+                        setOcrStatus(ocr.notice);
+                        if (ocr.mode === "server" && ocr.extractedText) {
+                          setRagBody(ocr.extractedText);
+                        }
+                      }
+                      if (ragTitle.trim() || ragBody.trim()) {
+                        const newDraft: IngestedDraftQuestion = {
+                          id: `drf-${Date.now()}`,
+                          sourceDoc: `${ragTitle || "NCTB Upload"} (${editionYear})`,
+                          classNumber: selectedClass,
+                          pageNumber: 1,
+                          promptBn: `${ragTitle || "নতুন অধ্যায়"} থেকে খসড়া প্রশ্ন (${rep.hasCorruptBijoyText ? "Vision OCR Route" : "Unicode Verified"})`,
+                          promptEn: `Draft check from ${ragTitle || "Textbook"} (Edition ${editionYear})`,
+                          status: "pending_review",
+                        };
+                        const updated = [newDraft, ...draftQueue];
+                        setDraftQueue(updated);
+                        saveDraftQuestionQueue(updated);
+                      }
+                    }}
+                  >
+                    Run Bijoy Encoding &amp; OCR Check
+                  </Button>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium hover:bg-muted">
+                    <Upload className="h-3.5 w-3.5 text-primary" />
+                    <span>Upload Page Image (Worker OCR)</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = async () => {
+                          const dataUrl = String(reader.result || "");
+                          setOcrStatus("Sending page image to Cloudflare Gemini Vision OCR...");
+                          const ocr = await requestServerPageOcr({
+                            fileName: file.name,
+                            imageBase64: dataUrl,
+                          });
+                          setOcrStatus(ocr.notice);
+                          if (ocr.extractedText) setRagBody(ocr.extractedText);
+                          if (!ragTitle.trim()) setRagTitle(file.name.replace(/\.[^.]+$/, ""));
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  <label className="text-[11px] flex items-center gap-1.5 text-muted-foreground">
+                    <span>Edition:</span>
+                    <Input
+                      type="number"
+                      value={editionYear}
+                      onChange={(e) => setEditionYear(Number(e.target.value) || 2025)}
+                      className="h-7 w-20 text-xs"
+                    />
+                  </label>
+                </div>
+                {ocrStatus && (
+                  <div className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-primary">
+                    {ocrStatus}
+                  </div>
+                )}
+                {bijoyReport && (
+                  <div
+                    className={`rounded-lg border p-3 text-xs space-y-1 ${
+                      bijoyReport.hasCorruptBijoyText
+                        ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                        : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                    }`}
+                  >
+                    <div className="font-semibold">
+                      {bijoyReport.hasCorruptBijoyText
+                        ? `Legacy Bijoy ANSI Detected (${bijoyReport.confidencePct}% confidence) -> Routed to Page-Image Vision OCR`
+                        : `Unicode Bangla Ratio: ${(bijoyReport.banglaUnicodeRatio * 100).toFixed(1)}%`}
+                    </div>
+                    <p>{language === "bn" ? bijoyReport.recommendationBn : bijoyReport.recommendationEn}</p>
+                  </div>
+                )}
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold">
+                {language === "bn"
+                  ? "বোর্ড বই সূচিপত্র: পদার্থবিজ্ঞান (২০২৬, ৩৬৬ পৃষ্ঠা)"
+                  : "Verified 2026 NCTB Class 9-10 Physics Book (13-Chapter Index)"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5 text-xs">
+              <div className="text-muted-foreground pb-1">
+                {NCTB_PHYSICS_2026_BOOK.titleBn} ({NCTB_PHYSICS_2026_BOOK.revisedDateBn}, {NCTB_PHYSICS_2026_BOOK.totalPdfPages} pp.)
+              </div>
+              <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                {NCTB_PHYSICS_2026_BOOK.chapters.map((ch) => (
+                  <div
+                    key={ch.chapterNumber}
+                    className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5"
+                  >
+                    <span className="truncate">
+                      {ch.chapterNumber}. {language === "bn" ? ch.titleBn : ch.titleEn} (pp. {ch.bookPageStart}-{ch.bookPageEnd})
+                    </span>
+                    <Badge variant={ch.ocrStatus === "loaded_full" ? "success" : "secondary"} className="text-[10px] shrink-0">
+                      {ch.ocrStatus === "loaded_full" ? "3D + Questions Ready" : "TOC Indexed"}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">
+                  Ingestion Review Queue ({draftQueue.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {draftQueue.length === 0 ? (
+                  <p className="text-muted-foreground">
+                    No pending draft questions yet. Run ingestion check above to stage drafts.
+                  </p>
+                ) : (
+                  draftQueue.slice(0, 5).map((item) => (
+                    <div key={item.id} className="rounded-lg border border-border p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{item.sourceDoc}</div>
+                        <div className="text-muted-foreground truncate">{item.promptBn}</div>
+                      </div>
+                      <Badge variant={item.status === "approved" ? "success" : "outline"}>{item.status}</Badge>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">
+                  Reported Questions Queue ({reportedQueue.filter((r) => r.status === "open").length} open)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {reportedQueue.length === 0 ? (
+                  <p className="text-muted-foreground">
+                    Zero reported issues from students right now.
+                  </p>
+                ) : (
+                  reportedQueue.slice(0, 5).map((rep) => (
+                    <div key={rep.id} className="rounded-lg border border-border p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{rep.taskId} (@{rep.reportedBy})</div>
+                        <div className="text-muted-foreground truncate">{rep.reason}</div>
+                      </div>
+                      {rep.status === "open" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            resolveReportedProblem(rep.id);
+                            setReportedQueue(loadReportedProblems());
+                          }}
+                        >
+                          Resolve
+                        </Button>
+                      ) : (
+                        <Badge variant="success">Resolved</Badge>
+                      )}
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Class 1-12 CMS */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="type-h2 text-foreground">
-              {language === "bn" ? "শ্রেণি অনুযায়ী সিলেবাস" : "Curriculum by Grade Level"}
-            </h2>
+            <h2 className="type-h2 text-foreground">Class 1-12 Syllabus CMS</h2>
             <div className="w-full sm:w-64">
               <Select
                 aria-label="Filter Class"
@@ -279,7 +689,7 @@ function AdminWorkspaceInner() {
                       className="w-full gap-1.5 mt-2"
                     >
                       <PlusCircle className="h-3.5 w-3.5 text-primary" />
-                      <span>{language === "bn" ? "অধ্যায় যোগ করুন" : "Add Chapter"}</span>
+                      <span>Add Chapter</span>
                     </Button>
                   </CardContent>
                 </Card>
@@ -288,45 +698,32 @@ function AdminWorkspaceInner() {
           </div>
         </TabsContent>
 
-        <TabsContent value="users" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="type-h2 text-foreground">
-              {language === "bn" ? "ব্যবহারকারী ও রোল নিয়ন্ত্রণ" : "User & Role Governance"}
-            </h2>
-            <div className="w-44">
-              <Select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
-                <option value="All">All Roles</option>
-                <option value="Student">Student</option>
-                <option value="Teacher">Teacher</option>
-                <option value="Admin">Admin</option>
-              </Select>
-            </div>
-          </div>
-
-          <DataTable columns={userColumns} data={filteredUsers} rowKey={(u) => u.id} />
-        </TabsContent>
-
-        <TabsContent value="telemetry" className="space-y-4">
+        {/* 4. Monitoring */}
+        <TabsContent value="monitoring" className="space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card>
-              <CardContent className="p-5 space-y-2">
+              <CardContent className="p-5 space-y-2 text-xs">
                 <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
                   <ShieldCheck className="h-4 w-4 text-primary" />
-                  <span>Curriculum Grounding Guardrails</span>
+                  <span>Cloudflare Worker Proxy &amp; Guardrail Status</span>
                 </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Tutor responses and escape missions align with NCTB subject chapters, OpenStax passages, and Khan Academy skill nodes. Formula puzzles and khata verification steps check numeric and symbolic invariants before granting unlocks.
-                </p>
+                <p className="text-muted-foreground leading-relaxed">{healthStatus}</p>
+                <div className="text-foreground font-mono">
+                  EN/BN Parity: {parity.bilingualCoveragePct}% ({parity.totalQuestionsChecked} items)
+                </div>
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="p-5 space-y-2">
+              <CardContent className="p-5 space-y-2 text-xs">
                 <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
                   <Activity className="h-4 w-4 text-primary" />
-                  <span>Active Model &amp; Assets Status</span>
+                  <span>Simulation Harness &amp; Assets Manifest</span>
                 </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  3 Mixamo rigged character models (`Soldier.glb`, `Xbot.glb`, `Michelle.glb`), 1 CC0 HDRI studio lighting map, and 5 local MCP server packages inside `mcp/`.
+                <p className="text-muted-foreground leading-relaxed">
+                  Simulated benchmark (30 deterministic learners, labeled non-real): Adaptive gain {sim.adaptivePolicy.avgNormalizedGainG} vs Fixed {sim.fixedBaselinePolicy.avgNormalizedGainG}.
+                </p>
+                <p className="text-muted-foreground">
+                  Assets: 3 Mixamo GLB characters, 1 CC0 HDRI studio map, 5 MCP packages under mcp/.
                 </p>
               </CardContent>
             </Card>
@@ -335,10 +732,7 @@ function AdminWorkspaceInner() {
       </Tabs>
 
       {/* Add Chapter Dialog */}
-      <Dialog
-        open={Boolean(addTargetSubject)}
-        onOpenChange={(o) => !o && setAddTargetSubject(null)}
-      >
+      <Dialog open={Boolean(addTargetSubject)} onOpenChange={(o) => !o && setAddTargetSubject(null)}>
         {addTargetSubject && (
           <DialogContent onClose={() => setAddTargetSubject(null)}>
             <DialogHeader>
@@ -373,10 +767,7 @@ function AdminWorkspaceInner() {
 export function AdminWorkspaceView() {
   const { t } = useLanguage();
   return (
-    <AppShell
-      allowedRoles={["admin"]}
-      breadcrumbs={[{ label: t("sidebar.admin") }]}
-    >
+    <AppShell allowedRoles={["admin"]} breadcrumbs={[{ label: t("sidebar.admin") }]}>
       <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading...</div>}>
         <AdminWorkspaceInner />
       </Suspense>

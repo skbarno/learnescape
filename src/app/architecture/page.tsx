@@ -1,11 +1,12 @@
-"use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import type { Metadata } from "next";
+import { ArchitectureView } from "@/components/congress/ArchitectureView";
 
-export default function ArchitectureRedirectPage() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace("/docs?section=architecture");
-  }, [router]);
-  return <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">Redirecting to documentation...</div>;
+export const metadata: Metadata = {
+  title: "System & AI Architecture",
+  description:
+    "Technical breakdown of Learnescape's 9-agent pipeline, 4-quadrant Bloom + latency adaptation policy, RAG retrieval, MCP tool contracts, and server proxy.",
+};
+
+export default function ArchitecturePage() {
+  return <ArchitectureView />;
 }

@@ -1,182 +1,120 @@
-# Learnescape UX, IA & Production Readiness Audit (`AUDIT-UX.md`)
+# Learnescape AI Teacher: Finals Readiness Audit & Plan (`docs/AUDIT-UX.md`)
 
-**Branch:** `feat/ux-production-polish`  
-**Audit Method:** Full codebase inspection (`src/app`, `src/components`, `src/lib`, `public`, `next.config.mjs`, `package.json`) + automated headless Chromium Playwright sweep (`72` page checks across `21` routes, `1440x900` desktop & `375x812` mobile, `logged_out`, `student`, `teacher`, and `admin` sessions against the built static export `out/`).  
-**Constraint Verified:** `next.config.mjs` sets `output: "export"` (static export for Firebase Hosting). All routes and dynamic segments must remain static-export compatible.
-
----
-
-## 1. Executive Summary of Critical Findings
-
-1. **No Separation Between Public Marketing Site, Student App, Teacher Portal, and Admin:**
-   - All 21 routes render the same `Navbar` (`Showcase`, `AI Tutor`, `Dashboard`, `Characters`, `Multiplayer`, `Docs`, Coins, `@tanvir_09`, Sign Out) and the same `Footer` (which exposes `/demo-user`, `/demo-admin`, `/admin`, `/data`, `/security`, `/architecture`, `/presentation`, `/pitchdeck`, `/audit` directly to every public visitor).
-   - `AuthProvider` (`src/lib/auth-context.tsx`) initializes `user` to `DEMO_STUDENT` (`@tanvir_09`) whenever `localStorage` is empty. First-time logged-out visitors landing on `/` appear signed in as `@tanvir_09` with `1,250` coins.
-2. **Home Page Fails the 5-Second Product Test & Exposes Internal Build Notes:**
-   - `/` (`src/app/page.tsx`) displays `"Step 1 Active"`, `"3D Hero Stage"`, and a `"Development Roadmap"` card (`"1. Character standing & animating on hero stage"` .. `"5. 2-8 player multiplayer synchronization"`), alongside `"Open AI Teacher Studio"` and `"Dashboard"` rather than a clear value proposition, 3-step explanation, games/characters preview, teachers section, and FAQ.
-3. **Every Non-Arena Route Overflows 375px Mobile (`+59px` Horizontal Scroll):**
-   - On `20 / 21` routes (`scrollWidth: 434px` at `innerWidth: 375px`), `Navbar` pushes brand + Bangla toggle + theme toggle + avatar + logout button + hamburger wider than `375px`.
-4. **Missing Role-Based Route Guards:**
-   - `/app/institution` sits inside the student `/app/*` path, has zero `role === "teacher"` check, and renders a logged-in student's name (`"Tanvir Ahmed"`) under `"INSTRUCTOR COMMAND"` with full batch management and khata inspection access.
-   - `/admin` has a client-side gate with `"One-Click Judge Access"` right on the gate UI.
-5. **Broken External Images & Missing App Metadata / Error Boundaries:**
-   - `avatar.vercel.sh` URLs fail (`ERR_NAME_NOT_RESOLVED` offline/restricted, broken `<img>` alt-text overlapping UI on `Navbar`, `/app` `ScholarCard`, and Leaderboard).
-   - Every single route outputs the identical `<title>` (`Learnescape - Interactive 3D Learning Arena`) and `favicon: null`. No `not-found.tsx` or `error.tsx` exists in `src/app/`.
-6. **Mixed Visual Systems, Broken Filters, and Mixed i18n:**
-   - Color tokens mix legacy Tailwind aliases (`sage-*`, `forest-*`), raw hexes (`#E6F2DD`, `#0E1916` on `/docs`), neon purple (`#030014`, `#0B0816` in `ArenaGame3D`), and `shadcn/ui` dark zinc surfaces (`#09090b`, `#18181b`, `#10b981`).
-   - `shadcn/ui` only has 5 primitives (`badge`, `button`, `card`, `progress`, `separator`); most forms, modals, tables, tabs, and alerts are hand-styled raw HTML elements.
-   - Changing the Class dropdown (`Class 1..12`) on `/app` and `/admin` leaves `SUBJECTS_CLASS_10` rendered statically.
-   - `LanguageContext` leaves many screens (`/app/tutor`, `/app/armory`, `/admin`, `/data`, `/security`, `/architecture`, `/presentation`, `/pitchdeck`, `/audit`, `ArenaGame3D`) mostly English even when Bangla (`bn`) is active, and `html[lang]` never updates from `"en"`.
+**Branch:** `feat/ai-teacher-finals` (branched from committed baseline on `feat/ux-production-polish`)  
+**Target Event:** International AI Builders Congress 2026 Finals (26 Dec 2026) - LearnSphere AI / AI Teacher  
+**Code Freeze Target:** Evening of 25 Dec 2026  
+**Baseline Browser Verification:** Headless Chromium Playwright check passed (`8/8` smoke tests, `0px` horizontal overflow at `1440x900` and `360x800`, built static export `out/`).
 
 ---
 
-## 2. 3D Module Boundary Audit (Preserve Intact)
+## 1. Executive Summary of Gaps Against the AI Teacher Finals Spec
 
-Gameplay logic lives cleanly isolated inside:
-- `src/lib/characters.ts`: 3 rigged Mixamo characters (`aria-vanguard` / `Soldier.glb`, `nyx-cipher` / `Xbot.glb`, `tanvir-striker` / `Michelle.glb`). Note: `ARENA_3D_MODES` in this file contains dev text (`"Arena Mode (In Development)"`, `"Step 1 Active"`, `"Step 2+ Target"`) that must be cleaned or excluded from UI copy.
-- `src/components/game3d/MixamoCharacterLoader.ts`: Loads `public/models/characters/*.glb` via Three.js `GLTFLoader` + `SkeletonUtils.clone` with shared animations (`idle`, `walk`, `run`, `sneak`, `victory`, `agree`). Keep untouched.
-- `src/components/game3d/CharacterLobbyViewer.tsx`: Renders 3D hero on HDRI stage (`public/hdri/studio_small_09_1k.hdr`). Only its loading text (`"Loading 3D character..."`) / wrapper styling should be polished into a shadcn skeleton/loading state while preserving the Three.js scene.
-- `src/components/game3d/ArenaGame3D.tsx` + `src/components/game/EscapeRoomCanvas.tsx` + `Chamber1..4` + `EscapeDebriefModal.tsx`: Interactive 3D escape arena mounted at `/app/escape/[id]`. Only wrap in proper layout/headers and keep 3D physics, Three.js scene, and chamber gameplay intact.
+While the UI layout, responsive shell, and route guards from the previous UX overhaul are solid, inspecting the actual code against Sections 0 to 11 reveals critical architectural, AI-native, and honesty gaps that must be resolved before Finals:
 
----
-
-## 3. Complete Route-by-Route Audit (All 21 Existing Routes)
-
-| # | Route | Intended Audience | Auth / Guard State Today | Desktop (1440px) & Mobile (375px) Issues | Unfinished Copy, Broken States, & Style Inconsistencies |
-|---|---|---|---|---|---|
-| 1 | `/` | Public / Logged-out visitors | Auto-logged in as `@tanvir_09` by default | Desktop OK (`0px` overflow); Mobile overflows `+59px` (`434px`) | Shows `"Step 1 Active"`, `"3D Hero Stage"`, `"Development Roadmap"` (`1..5`), `"3. Shooting, bots, questions"` type copy, `"Read Technical Docs"`, and `@tanvir_09` + coins in header. Lacks 5-sec clarity, 3-step guide, games preview, teachers section, FAQ. |
-| 2 | `/app` | Student | Accessible when logged out; no role redirect | Desktop OK; Mobile `+59px` overflow; `<h1>` missing (`""`) | Shows `"Leaderboard (Demo)"`, broken `avatar.vercel.sh` `<img>` alt-text overlapping `Lv.13` badge in `ScholarCard` and Leaderboard rows; Class selector dropdown ignores selected class and always renders `SUBJECTS_CLASS_10`; mixes `"Curriculum chapters prepared for upcoming arena missions"`. |
-| 3 | `/app/armory` | Student | Accessible when logged out | Desktop OK; Mobile `+59px` overflow | Mixes Bangla/English (headers/stats like `Mobility Rating`, `Aim Stability`, `Match Coin Multiplier`, `Currently Equipped` stay English in `bn` mode). |
-| 4 | `/app/multiplayer` | Student | Accessible when logged out | Desktop OK; Mobile `+59px` overflow | Dead end! Displays `"Step 5 Target: Multiplayer Lobby"`, `"Bot Backfill Slot (7 slots) - Queued for Step 3 & Step 5"`, and only button `"Return to Step 1 Showcase"` instead of launching a match (`?mode=multiplayer`). |
-| 5 | `/app/tutor` | Student | Accessible when logged out | Desktop OK; Mobile `+59px` overflow; 7 broken/network errors | Mostly English-only UI across all 5 tabs (`Bloom RAG`, `Visual Math Grader`, `ESL Voice Agent`, `Socratic Mode`, `Career Paths`). No Breadcrumbs or shared page header pattern. |
-| 6 | `/app/institution` | Teacher / Institution | **NO GUARD** (students & logged-out users reach it freely) | Desktop OK; Mobile `+59px` overflow | Shows `"Tanvir Ahmed"` (student's `fullName`) under `"INSTRUCTOR COMMAND"` when visited as student or even teacher without `fullName`; uses raw `fixed` modals instead of shadcn Dialog; uses external Unsplash image; uses legacy `sage-*`/`forest-*` tokens. |
-| 7 | `/app/escape/[id]` | Student | Accessible when logged out | Mobile `0px` overflow (`1` error), dark purple palette | Uses legacy `#030014` / `#0B0816` neon purple colors inconsistent with rest of app; hardcoded English HUD labels (`CONTROLS`, `REWARD`). No breadcrumb back to app shell cleanly. |
-| 8 | `/app/profile/[username]` | Student / Public share | Renders `DEMO_STUDENT` for any `[username]` | Mobile `+59px` overflow; `<h1>` missing (`""`) | Ignores `[username]` lookup (always clones `DEMO_STUDENT` milestones/scores) and uses legacy `sage-mist`/`forest-surface` palette + `Navbar`/`Footer`. |
-| 9 | `/admin` | Super Admin (`contactsandipta@gmail.com`) | Weak gate on page; includes `"One-Click Judge Access"` bypass button | Mobile `+59px` overflow | Uses legacy `sage-*`/`forest-*` palette; Class dropdown ignores filter (always renders `SUBJECTS_CLASS_10`); raw `<button>` `"Add New Chapter / PDF Reference"` does nothing (dead button); `"Vision OCR Pipeline (Simulated)"`. |
-| 10 | `/demo-user` | Judges / Demo | Public auto-login route exposed in Footer | Mobile `+59px` overflow | Should be moved behind `/demo` or dev/demo flag, hidden from production public footer; still uses `sage-mist`/`forest-obsidian`. |
-| 11 | `/demo-admin` | Judges / Demo | Public auto-login route exposed in Footer | Mobile `+59px` overflow | Exposes admin shortcut in public footer; uses `"Authenticating Super Admin Session"`, `sage-mist`/`forest-obsidian`. |
-| 12 | `/login` | Logged-out users | No email/password fields, no validation, no forgot password | Mobile `+59px` overflow | Role selector only; exposes `"CONGRESS EVALUATION ONE-CLICK SHORTCUTS"` (`Demo Student`, `Demo Admin`); renders `sage-mist` classes. |
-| 13 | `/signup` | Logged-out users | No email/password fields or validation | Mobile `+59px` overflow | Only picks Student/Teacher and redirects to `/onboarding?role=...` without real account creation or error states. |
-| 14 | `/onboarding` | New Student / Teacher | No onboarding check/guard if skipped | Mobile `+59px` overflow | Missing grade-appropriate starter character picker + language choice step; uses legacy `sage-mist`/`forest-*` styling; raw `<select>` and inputs. |
-| 15 | `/docs` | Public / Technical Docs | Mixed in main top nav | Mobile `+59px` overflow | Uses legacy sage hex palette (`bg-[#E6F2DD]`, `dark:bg-[#0E1916]`); displays `"Next.js 15 + Port 3001"` and `"Congress Evaluator Routes (10 Public Entry Points)"`. |
-| 16 | `/data` | Internal / Technical Docs | Exposed in Footer | Mobile `+59px` overflow | Shows `"Section 10.8 Evaluation: Route 5 of 10"`, mostly English, `sage-*`/`forest-*` palette. Belongs under `/docs/data` or `/docs`. |
-| 17 | `/security` | Legal / Security Docs | Exposed in Footer as both Security & Privacy | Mobile `+59px` overflow | Shows `"Section 10.8 Evaluation: Route 6 of 10"`; lacks dedicated `/privacy` and `/terms` pages (`Footer` bottom bar links `Privacy & Security` -> `/security`). |
-| 18 | `/architecture` | Internal / Technical Docs | Exposed in Footer | Mobile `+59px` overflow | Shows `"Section 10.8 Evaluation: Route 7 of 10"` and **`"5 Custom MCP Servers Built For Learnescape (+3 Each + Reuse Bonus)"`** rubric text! |
-| 19 | `/presentation` | Congress / Showcase | Exposed in Footer | Mobile `+59px` overflow | Shows `"Section 10.8 Evaluation: Route 8 of 10"` and unverified stats (`"Bangladesh's 37 Million Learners"`, `"up to 40%"`). Legacy `sage-*`/`forest-*` classes. |
-| 20 | `/pitchdeck` | Congress / Investors | Exposed in Footer | Mobile `+59px` overflow; `<h1>` missing (`""`) | Unverified financial figures (`$404B`, `$3.2B`, `$24M`, `37M+ students`, `399 BDT / mo`); legacy `sage-*`/`forest-*` classes. |
-| 21 | `/audit` | Internal Evaluation | Exposed in Footer + `Navbar`? (Footer) | Mobile `+59px` overflow | Internal judge verification checklist claiming `"8 / 8 AI Teacher Track Capabilities Implemented"`; uses shadcn Cards but inconsistent with `sage-*` sister pages. |
-
-### Discovered Dead Ends, Missing Pages & Unreferenced Links
-- **Missing Standard Legal/Public Pages:** No `/privacy`, `/terms`, `/games`, `/how-it-works`, `/for-teachers`, `/contact`, `/forgot-password`, or `/demo`.
-- **Missing Error Pages:** No `src/app/not-found.tsx` (uses generic Next static `404.html`) and no `src/app/error.tsx`.
-- **Dead Buttons Observed:**
-  - `/app/institution` -> `"Publish Mission to Batch"` just closes the modal without saving to state; `"Export Matrix"` only shows a temporary notice without downloading a real CSV.
-  - `/admin` -> `"Add New Chapter / PDF Reference"` buttons, `"Audit Logs"`, `"Audit Batches"` are inert buttons with zero handlers.
-  - `/app/multiplayer` -> `"Return to Step 1 Showcase"` leads back to `/` instead of launching the 3D Arena match (`?mode=multiplayer`).
-- **Typography & Font Gap:** `layout.tsx` imports `Inter` and `Hind Siliguri`, sets `className="dark"`, and `LanguageProvider` toggles `.font-bangla` on `document.documentElement` only inside `setLanguage()`, NOT on initial mount when `l2s_lang === "bn"` is loaded from `localStorage`.
+1. **Simulated & Client-Only AI Endpoints (`Section 0, 3, 7`):**
+   - `Test-Path functions` and `Test-Path src/app/api` are both `False`. Zero server functions exist for model calls, rate limiting, or response caching.
+   - `Chamber4KhataVision.tsx` labels itself `"Gemini Vision 2.0 Engine"` while running a client `setTimeout` stub.
+   - `BloomAdaptiveTutor.tsx` picks from `6` static hardcoded chunks by Bloom integer equality (`c.bloomLevel === targetBloom`), without chunk ingestion, vector embeddings, re-ranking, prerequisite traversal, or `"no relevant passage found"` abstention.
+2. **Incomplete Profiling & Adaptive Policy (`Section 3 P0.1 - P0.2`):**
+   - No short adaptive diagnostic exists to populate a learner profile (`grade`, `language`, `per-topic mastery`, `per-topic Bloom level`, `avg response latency`, `accuracy trend`, `misconception tags`).
+   - `computeNextBloomLevel()` in `src/lib/ai-teacher-engine.ts` only checks 3 states (`!correct -> down`, `latency > 14000 -> hold`, `else -> up`), missing the explicit 4-state policy (**fast + wrong = probable slip/guess -> stay at same level with targeted hint**).
+   - Questions do not display `"Why this question?"` reasoning or a live **9-Agent Execution Trace Panel**.
+3. **Flawed Score Improvement Measurement & Missing Baseline Harness (`Section 6`):**
+   - `BloomAdaptiveTutor.tsx` reuses the exact same 3 questions (`RAG_CURRICULUM_BANK[0..2]`) for both Pre-Test and Post-Test instead of equivalent parallel forms.
+   - Missing normalized gain metric $g = \frac{\text{post} - \text{pre}}{100 - \text{pre}}$, time-on-task, hint usage tracking, sample size $N$, `"not enough data yet"` empty state, real cohort join code + CSV pilot export, and a separated **Simulated Learner Evaluation Harness** comparing adaptive vs fixed-difficulty baselines.
+4. **Honesty & Data Labeling Issues (`Section 0, 8, 9`):**
+   - Seeded profiles (`DEMO_STUDENT`, `LEADERBOARD_CLASS_10`, `TEACHER_BATCHES` scores like `95%`/`98%`/`100%`) are not clearly marked `"Synthetic demo data"`.
+   - Learner memory (semantic + episodic) cannot yet be inspected, exported, or deleted by the student (`/security` + student profile data controls).
+   - No measured Bangla vs English parity bias audit script/report exists yet.
+   - Judge routes (`/architecture`, `/data`, `/security`, `/presentation`, `/pitchdeck`, `/audit`) currently redirect back into `/docs?section=...` rather than serving rich standalone evidence pages, and `/requirements` does not exist yet.
+5. **Scope Bloat Violating Section 3 & Section 11:**
+   - Unfinished multiplayer lobby (`/app/multiplayer`), character coin shop (`/app/armory` purchases & `/app/inventory`), standalone leaderboard (`/app/leaderboard`), roadmap/extra generic student pages (`/app/practice`, `/app/progress`, `/games`), and generic batch/homework/announcement management in `/teacher` (`Create Batch`, `Assign Mission`, student dashboard `Teacher announcements`) distract from the single winning AI Teacher loop.
+   - `ArenaGame3D` (`/app/escape/[id]`) still uses static `curriculum-data.ts` questions instead of pulling live questions from the adaptive RAG engine.
 
 ---
 
-## 4. Proposed Information Architecture (3 Separated Areas)
+## 2. Complete Codebase Audit: `KEEP` / `MERGE` / `REMOVE` Classification (`Section 11`)
 
-Every visitor and logged-in role enters a clean, boundary-enforced layout shell:
+Test rule: *Does it directly serve profiling, adaptive difficulty, grounded curriculum RAG, measurable score improvement, P1/P2 AI Teacher modes, judge evidence, or security/sovereignty?*
 
-### Area A: Public Marketing & Auth Site (`PublicLayout`)
-- **Navbar:** Brand logo (`Learnescape`), 4 concise links (`Games`, `How it Works`, `For Teachers`, `Docs`), `EN / বাংলা` language switch, Theme switch, plus:
-  - Logged out: `Log in` button + `Get started` primary CTA.
-  - Logged in: `"Go to dashboard"` CTA linking directly to the user's role home (`/app`, `/teacher`, or `/admin`) - never showing in-app coins, avatar dropdown, or student links on public marketing pages.
-  - Mobile (`< 768px`): Clean sheet/drawer menu keeping the top bar strictly under `360px` (`0px` horizontal overflow).
-- **Footer:** 4 crisp columns:
-  1. `Product` (`/games`, `/how-it-works`, `/for-teachers`)
-  2. `Resources` (`/docs`, `/docs/architecture`, `/docs/data`)
-  3. `Legal` (`/privacy`, `/terms`, `/docs/security`)
-  4. `Contact` (`mailto:contactsandipta@gmail.com` + creator attribution)
-  - Zero internal `/demo-*`, `/admin`, `/audit`, or hackathon rubric links in the public footer.
+### A. App Routes (`src/app/*`)
 
-### Area B: Student App (`/app/*`, `AppShell` with collapsible `shadcn` Sidebar)
-- **Top Bar:** Sidebar trigger, dynamic Breadcrumbs, Coin Balance pill, Notifications popover, `EN / বাংলা` switch, Theme switch, Profile dropdown (Profile, Settings, Sign Out).
-- **Sidebar Groups:**
-  - **Home:** Dashboard (`/app`)
-  - **Play:** 3D Arena (`/app/arena` / `/app/escape/[id]`), Multiplayer (`/app/multiplayer`)
-  - **Learn:** AI Tutor (`/app/tutor`), Practice (`/app/practice`), Progress (`/app/progress`)
-  - **Collection:** Characters (`/app/armory`), Inventory (`/app/inventory`)
-  - **Community:** Leaderboard (`/app/leaderboard`)
-- **Mobile Bottom Tab Bar (`< 768px`):** 4 core tabs (`Home`, `Play`, `Learn`, `Collection`) + Profile/More via drawer.
-- **Route Guard:** Requires `student` (or `admin` preview with explicit switcher). Logged-out visitors redirect cleanly to `/login?next=/app`. Teachers redirect to `/teacher`.
-
-### Area C: Teacher (`/teacher/*`) & Super Admin (`/admin/*`) (`AppShell` with Role Menus)
-- **Teacher Sidebar (`/teacher/*`):** Overview (`/teacher`), Batches (`/teacher/batches`), Assignments (`/teacher/assignments`), Khata Review (`/teacher/reviews`).
-- **Admin Sidebar (`/admin/*`):** Curriculum CMS (`/admin`), Users & Governance (`/admin/users`), AI Telemetry (`/admin/telemetry`).
-- **Route Guards:** Strict client-side guards matching `user.role`:
-  - `/teacher/*` requires `role === "teacher"` (otherwise shows clean Access Denied / redirects to user's own dashboard).
-  - `/admin/*` requires `role === "admin"` (`contactsandipta@gmail.com`).
-- **Demo Accounts:** Consolidated into `/demo` (and clearly labeled `"Demo Access"` link on `/login`, gated/flagged via `NEXT_PUBLIC_ENABLE_DEMO` when deploying strictly without demos).
-
----
-
-## 5. Complete Route Map (Old -> New & Redirect/Alias Plan)
-
-| New Canonical Route | Area | Purpose | Legacy Route Handling |
+| Current Route | Classification | Target / Action | Rationale |
 |---|---|---|---|
-| `/` | Public | Nexira-inspired Home (`Hero + 3D Character`, verified metrics only, `How It Works`, `Games Preview`, `Characters/Rewards`, `For Teachers`, `FAQ`, `Final CTA`) | Replaces dev-roadmap showcase |
-| `/games` | Public | Playable 3D arenas showcase & modes overview | New |
-| `/how-it-works` | Public | 4-chamber mastery loop + Khata vision + AI Tutor walkthrough | New |
-| `/for-teachers` | Public | Batch management, khata grading review, classroom workflow | New |
-| `/docs` | Public | Unified Documentation hub (sub-tabs/pages for `Architecture`, `Data Pipeline`, `Security`, `System Audit`, `Showcase`, `Pitch Deck`) | Absorbs `/data`, `/architecture`, `/security`, `/audit`, `/presentation`, `/pitchdeck` cleanly under `/docs/*` with redirect aliases from old paths so existing links never 404 |
-| `/privacy` & `/terms` | Public | Dedicated privacy policy (COPPA/student safety) & terms of service | New (replaces footer `/security` ambiguity) |
-| `/login` | Auth | Email + password login, inline validation, `Forgot password?`, role support, clear `"Try Demo Accounts"` -> `/demo` | Replaces role-only `/login` |
-| `/signup` | Auth | Account creation with role picker, validation, password rules -> triggers `/onboarding` | Replaces `/signup` |
-| `/forgot-password` | Auth | Password reset request flow with confirmation state | New |
-| `/onboarding` | Auth | First-login 3-step setup: `1. Language (EN/বাংলা)`, `2. Grade / Class or Subject`, `3. Starter 3D Character` -> Dashboard | Upgrades existing `/onboarding` |
-| `/demo` | Demo | Dedicated Demo Mode launcher (`Student`, `Teacher`, `Super Admin` clearly labeled as simulated demo accounts) | Replaces `/demo-user` & `/demo-admin` (keep `/demo-user` & `/demo-admin` as thin redirects to `/demo?preset=...` if needed) |
-| `/app` | Student | Focused Student Dashboard (`Continue playing` primary CTA + <=6 above-fold widgets: today's tasks, coin balance, level/XP, recent matches, recommended next topic, teacher announcements) | Refactored `/app` |
-| `/app/arena` | Student | Chapter & arena selector launching 3D Escape Arena | New hub linking to `/app/escape/[id]` |
-| `/app/escape/[id]` | Student | Full-screen wrapped 3D Arena + Chambers 1-4 (gameplay untouched) | Existing route kept & restyled shell |
-| `/app/multiplayer` | Student | Co-op & 1v1 Room Lobby with working launch into 3D arena | Fixed `/app/multiplayer` |
-| `/app/tutor` | Student | AI Teacher Studio (5 modes, full EN/BN i18n) | Kept + standardized UI |
-| `/app/practice` | Student | Adaptive drills & weak-spot exercises | New |
-| `/app/progress` | Student | Syllabus completion & Bloom mastery breakdown | New |
-| `/app/armory` | Student | Character collection & 3D stage unlock/equip | Kept + standardized UI |
-| `/app/inventory` | Student | Badges, boosts, unlocked themes/titles | New |
-| `/app/leaderboard` | Student | Class & squad rankings | Extracted cleanly from dashboard sidebar |
-| `/app/profile/[username]` | Student | Public/shared Scholar Card (`generateStaticParams` compatible) | Fixed offline avatars + real username display |
-| `/teacher` (+ sub-tabs/views) | Teacher | Teacher Overview, Batches, Assignments, Khata Review | Replaces `/app/institution` (`/app/institution` redirects cleanly to `/teacher`) |
-| `/admin` (+ sub-tabs/views) | Admin | Curriculum CMS (functional Class 1-12 filter + add modal), User Governance, AI Telemetry | Refactored `/admin` with strict guard |
-| `not-found` & `error` | Global | Branded 404 & Error recovery UI (`Go Home` / `Retry`) | New (`src/app/not-found.tsx`, `src/app/error.tsx`) |
+| `/` | **KEEP & UPGRADE** | `/` (Home) | Nexira-polished landing page with 3D hero, 3-step AI Teacher loop, live adaptive preview, real metrics only, for-teachers, FAQ. |
+| `/login`, `/signup`, `/forgot-password` | **KEEP** | `/login`, `/signup`, `/forgot-password` | Clean role-separated authentication. (`onboarding` merges into concise first-run diagnostic inside `/app` or keeps thin 3-step setup). |
+| `/onboarding` | **MERGE** | `/onboarding` / Diagnostic | Keep concise language + grade setup, feeding directly into P0 Diagnostic Profiler. |
+| `/how-it-works` | **KEEP & FOCUS** | `/how-it-works` | Focus strictly on Profiling -> Adaptive Policy -> Curriculum RAG -> Pre/Post Normalized Gain. |
+| `/for-teachers` | **KEEP & FOCUS** | `/for-teachers` | Focus strictly on Intervention Insights, UCI at-risk prediction, teacher override, and cohort CSV pilot export. |
+| `/docs` | **KEEP** | `/docs` | Clean developer/user technical reference. |
+| `/privacy`, `/terms` | **KEEP** | `/privacy`, `/terms` | Legal privacy, minor consent notice, terms linked from footer & `/security`. |
+| `/games` | **REMOVE** | Remove route & public nav link | Unnecessary catalog page; 3D single-player arena is only an engagement layer inside `/app`. |
+| `/app` | **KEEP & REFACTOR** | `/app` (Student AI Teacher Hub) | Houses Adaptive Diagnostic, 4-quadrant Adaptive Tutor, RAG Q&A with citations, Pre/Post Impact card, Memory Inspector, P1/P2 modes, and 1-click Single-Player 3D Arena round. |
+| `/app/tutor` | **MERGE** | Merge or alias smoothly with `/app` | Consolidate all AI Teacher modes so `/app` + `/app/tutor` share zero confusion. |
+| `/app/arena` | **MERGE** | Merge into `/app` engagement launcher | Single-player 3D hero round launches directly from `/app` with adaptive questions. |
+| `/app/escape/[id]` | **KEEP & REWIRE** | `/app/escape/[id]` | Keep 3D Three.js character/arena intact (`MixamoCharacterLoader` + `ArenaGame3D`); pull its questions dynamically from the adaptive RAG engine & disable multiplayer toggles. |
+| `/app/multiplayer` | **REMOVE** | Remove route & nav entry | Unfinished multiplayer explicitly slated for removal (Section 3 & 11). |
+| `/app/armory` | **MERGE -> REMOVE SHOP** | Keep hero selector on `/app` or character picker without coin shop | Remove coin shop purchase UX (Section 3: keep hero character; hide shop UI). |
+| `/app/inventory` | **REMOVE** | Remove route & nav entry | Shop/inventory bloat outside AI Teacher scope. |
+| `/app/leaderboard` | **REMOVE** | Remove route & nav entry | Social gaming rank bloat removed to focus on mastery gain (`g`). |
+| `/app/practice`, `/app/progress` | **MERGE** | Consolidated inside `/app` tabs (Adaptive Practice & Impact) | Fewer fragmented tabs; clearer 90-second learner story. |
+| `/app/institution` | **REMOVE** | Remove alias (use `/teacher`) | Already superseded by `/teacher`. |
+| `/app/profile/[username]` | **MERGE** | Accessible Learner Profile & Memory Inspector inside `/app` | Lets student inspect/export/delete semantic & episodic memory cleanly. |
+| `/teacher` | **KEEP & REFACTOR** | `/teacher` (Intervention Insights Only) | Remove batches, assignments, attendance, announcements. Show Intervention Insights: cohort join code, at-risk flags (UCI + telemetry), topic misconceptions, Pre/Post gain $g$, CSV export, teacher override. |
+| `/admin` | **KEEP & REFACTOR** | `/admin` | Exact 4 capabilities required by Section 9: Users & Roles, Agent Settings (latency threshold, cache TTL, model mode), Curriculum Ingestion Manager (parse/chunk/index inspect), System Monitoring. |
+| `/demo` | **KEEP & UPGRADE** | `/demo` | Guided 90-second judge walkthrough (`Start Synthetic Demo` -> Adaptive question + Why? + Trace + Citation + Gain -> Impact view + Reset + Low-bandwidth/offline notice). |
+| `/demo-user`, `/demo-admin` | **KEEP** | `/demo-user`, `/demo-admin` | One-click no-password judge shortcuts preserved (Section 5 & 9). |
+| `/architecture` | **RESTORE & UPGRADE** | `/architecture` (Dedicated Judge Page) | Replace redirect with full diagram: 9 single-responsibility agents, Bloom+latency algorithm, MCP tool interfaces, RAG pipeline, server function boundary. |
+| `/data` | **RESTORE & UPGRADE** | `/data` (Dedicated Judge Page) | Replace redirect with corpus lineage (OpenStax CC BY 4.0, NCTB usable material, UCI ML, Common Voice, ArXiv), prerequisite DAG, chunk & vector index explorer, offline bias/eval harness outputs. |
+| `/security` | **RESTORE & UPGRADE** | `/security` (Dedicated Judge Page) | Replace redirect with RBAC rules, prompt-injection & PII sanitization tester, minor consent notice, Export/Delete data controls, EN vs BN bias audit numbers, honest implementation status. |
+| `/presentation` | **RESTORE & UPGRADE** | `/presentation` (Dedicated Judge Page) | Full competition showcase: target segments, pricing, explicitly labeled unit-economics assumptions, GTM, competitor matrix (Khanmigo, Duolingo, Century Tech, Coursera Coach), scalability roadmap & KPIs. |
+| `/requirements` | **NEW** | `/requirements` (Judge Traceability Matrix) | Every AI Teacher spec requirement -> feature -> exact route -> status (`Implemented` / `Offline Fallback`) -> 30-second verification steps. |
+| `/pitchdeck`, `/audit` | **RESTORE & ALIGN** | `/pitchdeck`, `/audit` | Keep truthful aligned pages (replacing dummy redirects) with zero unverified financial claims or inflated metrics. |
+
+### B. Components, Modules & Backend Cleanup
+
+- **Keep Intact (3D Assets & Engine):** `public/models/characters/*.glb`, `public/hdri/studio_small_09_1k.hdr`, `src/components/game3d/MixamoCharacterLoader.ts`, `src/components/game3d/CharacterLobbyViewer.tsx`, and core `ArenaGame3D.tsx` WebGL loop (rewired only so station modals receive adaptive RAG questions!).
+- **Remove Unused / Clutter UI:** Legacy `CongressHub.tsx`, `multiplayer-store.ts` (once multiplayer route is removed), shop/coin-balance header clutter, `Teacher announcements` and generic homework modals.
+- **Add AI & Backend Modules:**
+  - `src/lib/rag-pipeline.ts`: Real chunking, metadata (`subject`, `grade`, `chapter`, `topic`, `source`, `license`), dense token/BM25+vector similarity scoring, re-ranker, prerequisite graph, and abstention when relevance score `< threshold`. Expanded rich dual-subject curriculum corpus (**Physics** & **Chemistry**).
+  - `src/lib/ai-agents.ts`: Explicit 9 single-responsibility agent interfaces (`Profiler`, `Retriever`, `DifficultyController`, `QuestionGenerator`, `SocraticTutor`, `HandwritingReviewer`, `LanguageCoach`, `ProgressAnalyst`, `Guardrail`) emitting live `AgentTraceStep[]` on every turn.
+  - `src/lib/learner-memory.ts`: Inspectable, exportable, and deletable semantic memory (`grade`, `language`, `per-topic mastery`, `Bloom per topic`) + episodic memory (`recent sessions`, `latency history`, `misconception tags`), clearly separated from synthetic simulation data.
+  - `src/lib/evaluation-harness.ts` (+ CLI script `scripts/run-eval.mjs`): Simulates adaptive (Bloom+latency) vs fixed-difficulty baseline cohorts (labeled strictly as simulation) and reports Bangla vs English parity checks.
+  - `functions/` (Firebase Cloud Functions v2 TypeScript backend): `/api/tutor`, `/api/vision-grade`, `/api/rag-ingest`, `/api/health` with schema validation, PII/prompt-injection guardrail, in-memory/Firestore cache, rate limiting, and server-side `GEMINI_API_KEY` (graceful deterministic fallback + explicit offline banner when backend/key is not active).
 
 ---
 
-## 6. Design System & Component Standardization Plan
+## 3. Clean Target Route Map (`Section 9`)
 
-1. **Single Source of Tokens (`src/app/globals.css` & `tailwind.config.ts`):**
-   - Consolidate onto one coherent `shadcn/ui` dark-first + clean light token set (`--background`, `--foreground`, `--card`, `--primary` Emerald/Sage accent `#10b981` / `#059669`, one subtle secondary slate/cyan accent, unified spacing/radius/shadow/z-index tokens). Remove competing `sage.*` / `forest.*` / `#E6F2DD` / `#030014` one-off colors.
-   - **Typography:** Load `Plus Jakarta Sans` (or `Inter`) + `Hind Siliguri` (max 2 fonts), clear scale (`display`, `h1`, `h2`, `h3`, `body`, `caption`, `mono`), dynamically syncing `document.documentElement.lang` and font class on load and toggle.
-2. **Standardized UI Components (`src/components/ui/` + `src/components/shared/`):**
-   - Expand `shadcn/ui` set: `Button`, `Card`, `StatCard`, `DataTable`, `Tabs`, `Dialog` (Modal), `Toast` / notification banner, `EmptyState`, `Skeleton`, `ErrorState`, `PageHeader`, `Breadcrumbs`, `FormField` (`Input`, `Label`, `Select`), `Avatar` (local fallback, zero external URL crashes), `Sidebar`, `Sheet` (mobile drawer), `Accordion` (FAQ).
-3. **Motion System (`framer-motion`):**
-   - Create shared motion primitives respecting `useReducedMotion()` (`FadeInSection`, `StaggerGrid`, `AnimatedCounter`, smooth scroll-reveal & subtle parallax on public Home).
-4. **Honest Copy & Strict i18n:**
-   - Dedicated `src/locales/en.json` and `src/locales/bn.json` dictionaries covering 100% of navigation, auth, marketing, student/teacher/admin UI, loading/empty/error states.
-   - Remove ALL unverified numbers (`37M+`, `$404B`, `85%`, `up to 40%`, `96.4%`) unless explicitly marked as client-side interactive demos or replaced with real verified project counts (`3 rigged Mixamo characters`, `Class 1-12 curriculum catalog`, `4 learning chambers per mission`, `5 AI tutor modes`).
+| Group | Canonical Routes |
+|---|---|
+| **Public Site** | `/`, `/login`, `/signup`, `/forgot-password`, `/how-it-works`, `/for-teachers`, `/docs`, `/privacy`, `/terms` |
+| **Student App (`student` guard)** | `/app` (AI Teacher Hub + Diagnostic + Adaptive Tutor + RAG + Impact + Memory), `/app/escape/[id]` (Single-Player 3D Arena fed by Adaptive Engine) |
+| **Teacher App (`teacher` guard)** | `/teacher` (Intervention Insights, Cohort Join Code, UCI At-Risk Flags, Pilot CSV Export, Teacher Override) |
+| **Admin App (`admin` guard)** | `/admin` (Users & Roles, Agent Settings, Curriculum Ingestion Manager, Monitoring) |
+| **Judge & Evidence Routes** | `/demo` (Guided 90s Demo), `/demo-user`, `/demo-admin`, `/requirements`, `/architecture`, `/data`, `/security`, `/presentation`, `/pitchdeck`, `/audit` |
 
 ---
 
-## 7. Phased Migration Plan (Approval Gated)
+## 4. Phased Implementation Roadmap (`Section 12`)
 
-- **Phase 2: Design System & App Shell**
-  - Clean unified design tokens (`globals.css`, `tailwind.config.ts`), load fonts + dynamic `html[lang]`, add standardized `shadcn/ui` & shared primitives (`Sidebar`, `Dialog`, `Tabs`, `Avatar`, `StatCard`, `DataTable`, `PageHeader`, `Breadcrumbs`, `EmptyState`, `Skeleton`, `ErrorState`, `FormField`, `Toast`), build `PublicLayout` (with mobile-safe navbar + 4-col footer) and `AppShell` (collapsible sidebar + mobile bottom tab bar + role guards), add `not-found.tsx`, `error.tsx`, `favicon`/`icon.svg`.
-- **Phase 3: Public Home Page + Auth + Onboarding**
-  - Build Nexira-inspired animated Home (`/`) with real 3D character hero (lazy-loaded canvas), verified stats only, 3-step How It Works, Games preview, Characters/Rewards, For Teachers, FAQ, Final CTA.
-  - Build `/games`, `/how-it-works`, `/for-teachers`, `/privacy`, `/terms`.
-  - Rebuild `/login`, `/signup`, `/forgot-password`, `/onboarding` (language + grade + starter character picker), and `/demo`. Fix `AuthProvider` so logged-out visitors stay logged out.
-- **Phase 4: Student Dashboard & Core Student Pages**
-  - Redesign `/app` (`Continue playing` CTA + <=6 focused above-fold widgets, real announcements/tasks, working Class selector).
-  - Build/refactor `/app/arena`, `/app/multiplayer` (working match start), `/app/tutor`, `/app/practice`, `/app/progress`, `/app/armory`, `/app/inventory`, `/app/leaderboard`, `/app/profile/[username]`. Wrap `/app/escape/[id]` in consistent theme chrome without altering 3D gameplay.
-- **Phase 5: Teacher & Admin Areas, Internal Docs Cleanup, Complete i18n**
-  - Move & guard `/teacher/*` (with working batch assignment + real CSV export download + local khata preview fallback) and `/admin/*` (working CMS class filter + add chapter modal + user governance + AI telemetry).
-  - Consolidate `/data`, `/security`, `/architecture`, `/presentation`, `/pitchdeck`, `/audit` cleanly under `/docs/*` with redirect support, stripping developer/hackathon rubric copy.
-  - Complete 100% EN/BN JSON translation dictionaries across all pages.
-- **Phase 6: Metadata, Performance, Accessibility & Playwright Smoke Tests**
-  - Add per-route `<title>`, meta descriptions, Open Graph tags, `generateMetadata` / client title helpers, focus rings, ARIA labels, lazy-load 3D bundles (`next/dynamic` `ssr: false`), verify Lighthouse performance >= 85 mobile / 0 layout shift / 0 overflow at 360px & desktop, add Playwright smoke test suite (`home`, `signup`, `login`, `role dashboards`, `navigation`, `route guards`).
+1. **Phase 1 (Current - Awaiting Approval):** Codebase/route audit (`docs/AUDIT-UX.md`), decision log (`docs/DECISIONS.md`), cleanup plan (`docs/CHANGELOG.md`), team template (`docs/TEAM.md`), browser verification on baseline.
+2. **Phase 2 (AI Core & Server Functions):**
+   - 9-Agent architecture + live Agent Trace panel (`AgentTraceStep`).
+   - Adaptive Diagnostic Profiler + semantic/episodic Learner Memory (inspectable/exportable/deletable).
+   - 4-quadrant Bloom + Latency Adaptive Controller (`fast+correct`, `slow+correct`, `fast+wrong slip/hint`, `slow+wrong step-down`) + `"Why this question?"` panel.
+   - Real RAG Ingestion + Vector/Re-ranking Retrieval over **Physics & Chemistry** (OpenStax CC BY 4.0 + NCTB) with citations & abstention when ungrounded.
+   - Equivalent Pre/Post assessment with normalized gain $g$, Pilot Cohort Join Code + CSV Export, Simulation Evaluation Harness, Bilingual Parity Check script, and `functions/` server API + PII/injection guardrails + honest fallback notices.
+   - Rewire `ArenaGame3D` single-player stations to consume adaptive engine questions.
+3. **Phase 3 (Judge Demo Mode, Traceability & Evidence Pages):**
+   - Build guided 90-second `/demo` with synthetic label, reset, weak Wi-Fi / offline fallback banner.
+   - Restore & upgrade dedicated `/requirements`, `/architecture`, `/data`, `/security`, `/presentation`, `/pitchdeck`, `/audit`, plus `docs/PITCH-SCRIPT.md` (180s timed) and `docs/JUDGE-QA.md` (15 tough Q&As).
+4. **Phase 4 (UX, Scope Cleanup, Home Polish, i18n):**
+   - Remove unfinished multiplayer/shop/roadmap/generic-teacher UI (`CHANGELOG.md` updated).
+   - Refactor `/teacher` to Intervention Insights only, `/admin` to exact 4 admin tabs, `/app` to streamlined AI Teacher workspace + 3D single-player launcher.
+   - Update Home (`/`), Navbar, Footer, `/how-it-works`, `/for-teachers`, complete EN/BN i18n.
+5. **Phase 5 (Playwright Smoke Tests, A11y, Performance & Final QA):**
+   - Expand `tests/smoke.spec.ts` to cover every kept route + guided 90s demo flow end-to-end, verify `>=85` mobile performance best practices (lazy 3D, crisp bundles, WCAG AA, 360px 0 overflow), produce `docs/FINAL-REPORT.md`, deploy preview/live cleanly.
 
 ---
-*Ready for review. Awaiting your approval of `docs/AUDIT-UX.md` to proceed to **Phase 2: Design System & App Shell**.*
+*Phase 1 complete. Waiting for your approval before beginning Phase 2 (AI Core).*

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, isFirebaseClientConfigured } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { useToast } from "@/components/shared/ToastProvider";
@@ -15,7 +15,7 @@ import { ArrowRight, Compass, AlertCircle } from "lucide-react";
 
 export function LoginView() {
   const router = useRouter();
-  const { loginWithEmail } = useAuth();
+  const { loginWithEmail, loginAsCustom } = useAuth();
   const { language } = useLanguage();
   const { toast } = useToast();
 
@@ -56,7 +56,6 @@ export function LoginView() {
       return;
     }
     if (res.user.role === "admin") router.push("/admin");
-    else if (res.user.role === "teacher") router.push("/teacher");
     else router.push("/app");
   };
 
@@ -136,15 +135,54 @@ export function LoginView() {
             </form>
 
             <div className="space-y-3 border-t border-border pt-4 text-center text-xs text-muted-foreground">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full gap-2"
+                onClick={() => {
+                  if (!isFirebaseClientConfigured()) {
+                    setError(
+                      language === "bn"
+                        ? "গুগল সাইন-ইন চালুর জন্য .env.local-এ Firebase Web SDK কী প্রয়োজন (docs/SETUP-NEEDED.md দেখুন)। ততক্ষণ নিচের অতিথি মোড বা ইমেইল লগইন ব্যবহার করুন।"
+                        : "Google Sign-In requires NEXT_PUBLIC_FIREBASE_* keys in .env.local (see docs/SETUP-NEEDED.md). Use Email or Guest mode below."
+                    );
+                    return;
+                  }
+                  router.push("/onboarding");
+                }}
+              >
+                <span className="font-bold text-primary">G</span>
+                <span>
+                  {language === "bn" ? "Google দিয়ে চালিয়ে যান" : "Continue with Google"}
+                </span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  const guest = {
+                    role: "student" as const,
+                    username: "guest_" + Math.floor(100 + Math.random() * 899),
+                    fullName: language === "bn" ? "অতিথি শিক্ষার্থী" : "Guest Learner",
+                    academicLevel: "Class 9 (SSC)",
+                    curriculumType: "NCTB Bangla Version",
+                    hasCompletedOnboarding: true,
+                  };
+                  loginAsCustom(guest);
+                  router.push("/app/escape/phy-c9-ch01");
+                }}
+              >
+                {language === "bn"
+                  ? "সাইন আপ ছাড়াই ১টি গেম খেলে দেখো (অতিথি)"
+                  : "Try 1 game as Guest without signing up"}
+              </Button>
               <p>
                 {language === "bn" ? "নতুন অ্যাকাউন্ট খুলতে চান?" : "New to Learnescape?"}{" "}
                 <Link href="/signup" className="font-semibold text-primary hover:underline">
                   {language === "bn" ? "সাইন আপ করুন" : "Create account"}
-                </Link>
-              </p>
-              <p>
-                <Link href="/demo" className="font-medium text-foreground hover:text-primary underline">
-                  {language === "bn" ? "ডেমো অ্যাকাউন্ট দিয়ে দেখুন" : "Explore with a demo account"}
                 </Link>
               </p>
             </div>

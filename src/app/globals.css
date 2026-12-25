@@ -122,6 +122,33 @@
   border-radius: 9999px;
 }
 
+@keyframes l2s-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.l2s-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: l2s-marquee 32s linear infinite;
+}
+
+.l2s-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .l2s-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+  }
+}
+
 .font-bangla,
 [lang="bn"] body,
 [lang="bn"] {

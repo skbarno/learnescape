@@ -1,11 +1,12 @@
-"use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import type { Metadata } from "next";
+import { DataLineageView } from "@/components/congress/DataLineageView";
 
-export default function DataRedirectPage() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace("/docs?section=data");
-  }, [router]);
-  return <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">Redirecting to documentation...</div>;
+export const metadata: Metadata = {
+  title: "Data Architecture & RAG Corpus",
+  description:
+    "Explore Learnescape's OpenStax & NCTB curriculum ingestion pipeline, prerequisite graph, interactive vector search, and isolated simulation benchmarks.",
+};
+
+export default function DataPage() {
+  return <DataLineageView />;
 }

@@ -42,7 +42,7 @@ export function ProfileClient({ username }: { username: string }) {
 
   return (
     <AppShell
-      allowedRoles={["student", "teacher", "admin"]}
+      allowedRoles={["student", "admin"]}
       breadcrumbs={[
         { label: t("sidebar.dashboard"), href: "/app" },
         { label: `@${profile.username}` },
@@ -51,8 +51,14 @@ export function ProfileClient({ username }: { username: string }) {
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
         <PageHeader
           badge={language === "bn" ? "স্কলার প্রোফাইল" : "Scholar Profile"}
-          title={profile.fullName}
-          description={`@${profile.username}`}
+          title={`@${profile.username}`}
+          description={
+            user && user.username.toLowerCase() === normalizedHandle
+              ? `${profile.academicLevel} · ${profile.rankTier}`
+              : language === "bn"
+              ? "পাবলিক প্রোফাইল (নিরাপত্তার জন্য শুধু ইউজারনেম দেখানো হচ্ছে)"
+              : "Public profile (@username only for student privacy)"
+          }
           actions={
             <Button asChild variant="outline" size="sm" className="gap-1.5">
               <Link href="/app">

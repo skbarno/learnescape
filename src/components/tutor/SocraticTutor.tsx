@@ -2,12 +2,13 @@
 
 import React, { useState } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/language-context";
 import { RAG_CURRICULUM_BANK } from "@/lib/rag-knowledge-base";
 import { loadTutorTelemetry, saveTutorTelemetry } from "@/lib/ai-teacher-engine";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MessageSquare, Send, CheckCircle2, Coins } from "lucide-react";
+import { MessageSquare, Send, CheckCircle2, Lightbulb } from "lucide-react";
 
 interface ChatTurn {
   role: "ai" | "student";
@@ -16,6 +17,7 @@ interface ChatTurn {
 
 export const SocraticTutor: React.FC = () => {
   const { addReward } = useAuth();
+  const { language } = useLanguage();
   const [topicId, setTopicId] = useState<string>(RAG_CURRICULUM_BANK[0].id);
   const topic = RAG_CURRICULUM_BANK.find((c) => c.id === topicId) || RAG_CURRICULUM_BANK[0];
 
@@ -23,16 +25,33 @@ export const SocraticTutor: React.FC = () => {
     { role: "ai", text: topic.socraticPrompt.openingQuestion },
   ]);
   const [replyInput, setReplyInput] = useState("");
-  const [stage, setStage] = useState<number>(1);
+  const [hintRung, setHintRung] = useState<number>(0); // 3-tier hint ladder: 0..3
+  const [dialogueScore, setDialogueScore] = useState<number>(0);
   const [masteryAwarded, setMasteryAwarded] = useState(false);
+
+  const hintLadder = [
+    `Hint Rung 1 (Concept Cue): Focus on what physical quantities change vs remain constant here.`,
+    `Hint Rung 2 (Key Terms): Connect these ideas in your own words: ${topic.socraticPrompt.expectedConceptKeywords
+      .slice(0, 3)
+      .join(", ")}.`,
+    `Hint Rung 3 (Core Scaffold): ${topic.conceptSummaryEn}`,
+  ];
 
   const handleResetTopic = (nextId: string) => {
     const nextTopic = RAG_CURRICULUM_BANK.find((c) => c.id === nextId) || RAG_CURRICULUM_BANK[0];
     setTopicId(nextId);
     setTurns([{ role: "ai", text: nextTopic.socraticPrompt.openingQuestion }]);
     setReplyInput("");
-    setStage(1);
+    setHintRung(0);
+    setDialogueScore(0);
     setMasteryAwarded(false);
+  };
+
+  const handleNextHint = () => {
+    if (hintRung >= 3) return;
+    const nextIdx = hintRung + 1;
+    setHintRung(nextIdx);
+    setTurns((prev) => [...prev, { role: "ai", text: hintLadder[nextIdx - 1] }]);
   };
 
   const handleSend = (e: React.FormEvent) => {
@@ -45,29 +64,33 @@ export const SocraticTutor: React.FC = () => {
       lower.includes(kw.toLowerCase())
     );
 
+    const turnScore = Math.min(100, matchedKeywords.length * 35);
+    const updatedScore = Math.min(100, Math.max(dialogueScore, turnScore));
+    setDialogueScore(updatedScore);
+
     const nextTurns: ChatTurn[] = [...turns, { role: "student", text: studentText }];
 
-    if (matchedKeywords.length >= 2 || stage >= 2) {
-      if (stage === 1) {
+    if (matchedKeywords.length >= 2 || turns.filter((t) => t.role === "student").length >= 1) {
+      if (matchedKeywords.length < 2 && turns.filter((t) => t.role === "student").length === 1) {
         nextTurns.push({ role: "ai", text: topic.socraticPrompt.followUpProbe });
-        setStage(2);
       } else {
+        const finalDialogueMastery = Math.max(70, updatedScore);
+        setDialogueScore(finalDialogueMastery);
         nextTurns.push({
           role: "ai",
-          text: `Mastery Confirmed (${matchedKeywords.length} conceptual markers detected). Key takeaway: ${topic.socraticPrompt.modelInsight}`,
+          text: `Dialogue Mastery Recorded (${finalDialogueMastery}% · ${matchedKeywords.length} conceptual markers). Synthesis: ${topic.socraticPrompt.modelInsight}`,
         });
-        setStage(3);
         setMasteryAwarded(true);
         const snap = loadTutorTelemetry();
         saveTutorTelemetry({ ...snap, socraticPasses: snap.socraticPasses + 1 });
-        addReward(70, 50);
+        addReward(50, 20);
       }
     } else {
       nextTurns.push({
         role: "ai",
-        text: `Explain your reasoning further without guessing: think about ${topic.socraticPrompt.expectedConceptKeywords
-          .slice(0, 3)
-          .join(", ")}. What physical rule connects them here?`,
+        text: `Look closer: explain how "${topic.socraticPrompt.expectedConceptKeywords
+          .slice(0, 2)
+          .join('" and "')}" interact here (or use the Hint Ladder).`,
       });
     }
 
@@ -79,26 +102,36 @@ export const SocraticTutor: React.FC = () => {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <Card className="lg:col-span-4">
         <CardHeader>
-          <CardTitle className="text-base">Flipped Classroom Socratic Mode</CardTitle>
+          <CardTitle className="text-base">
+            {language === "bn" ? "সক্র্যাটিক মোড ও হিন্ট ল্যাডার" : "Socratic Tutor & Hint Ladder"}
+          </CardTitle>
           <CardDescription className="text-xs">
-            No multiple-choice options. Explain your reasoning in plain words so the tutor can probe conceptual gaps.
+            No multiple-choice options. Mastery is scored transparently from conceptual reasoning markers in your dialogue.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="text-xs font-medium text-foreground">Choose Socratic Topic</div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">Dialogue Score:</span>
+            <Badge variant={masteryAwarded ? "success" : "outline"} className="font-mono">
+              {dialogueScore}%
+            </Badge>
+          </div>
           <div className="space-y-2">
             {RAG_CURRICULUM_BANK.map((c) => (
               <button
                 key={c.id}
+                type="button"
                 onClick={() => handleResetTopic(c.id)}
                 className={`w-full text-left p-3 rounded-lg border text-xs transition-colors ${
                   topicId === c.id
-                    ? "border-primary bg-secondary font-medium"
-                    : "border-border bg-background hover:bg-secondary/40"
+                    ? "border-primary bg-primary/10 font-medium"
+                    : "border-border bg-card hover:bg-muted/50"
                 }`}
               >
                 <div className="text-foreground">{c.topic}</div>
-                <div className="text-[11px] text-muted-foreground">{c.source}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">
+                  {c.subject} &middot; {c.source}
+                </div>
               </button>
             ))}
           </div>
@@ -106,51 +139,51 @@ export const SocraticTutor: React.FC = () => {
       </Card>
 
       <Card className="lg:col-span-8 flex flex-col justify-between">
-        <CardHeader className="border-b border-border pb-4 flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="text-base flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-emerald-500" />
-              <span>{topic.topic}</span>
-            </CardTitle>
-            <CardDescription className="text-xs mt-0.5">
-              Expected reasoning signals: {topic.socraticPrompt.expectedConceptKeywords.slice(0, 4).join(", ")}
-            </CardDescription>
+        <CardHeader className="border-b border-border py-4 flex flex-row items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="h-4 w-4 text-primary" />
+            <CardTitle className="text-base">{topic.topic}</CardTitle>
           </div>
-          {masteryAwarded ? (
-            <Badge variant="success" className="gap-1">
-              <CheckCircle2 className="w-3 h-3" /> Passed (+50 Coins)
-            </Badge>
-          ) : (
-            <Badge variant="secondary">Turn {stage} of 2</Badge>
-          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={hintRung >= 3 || masteryAwarded}
+            onClick={handleNextHint}
+            className="gap-1.5"
+          >
+            <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+            <span>Hint Ladder ({hintRung}/3)</span>
+          </Button>
         </CardHeader>
 
-        <CardContent className="p-6 space-y-4 max-h-[380px] overflow-y-auto">
-          {turns.map((t, i) => (
+        <CardContent className="p-5 space-y-3 flex-1 min-h-[280px] max-h-[380px] overflow-y-auto">
+          {turns.map((turn, i) => (
             <div
               key={i}
-              className={`p-3.5 rounded-lg text-xs leading-relaxed ${
-                t.role === "ai"
-                  ? "bg-secondary/50 border border-border text-foreground"
-                  : "bg-primary text-primary-foreground ml-8"
+              className={`p-3.5 rounded-xl text-xs leading-relaxed ${
+                turn.role === "ai"
+                  ? "bg-muted/50 border border-border text-foreground"
+                  : "bg-primary/15 border border-primary/30 text-foreground ml-6"
               }`}
             >
-              <div className="text-[10px] font-semibold uppercase opacity-70 mb-1">
-                {t.role === "ai" ? "Socratic Tutor" : "Your Explanation"}
+              <div className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
+                {turn.role === "ai" ? "SocraticTutorAgent" : "Student"}
               </div>
-              {t.text}
+              {turn.text}
             </div>
           ))}
         </CardContent>
 
-        <div className="p-4 border-t border-border">
+        <div className="border-t border-border p-4">
           {masteryAwarded ? (
-            <div className="flex items-center justify-between text-xs font-medium text-emerald-500">
-              <span className="flex items-center gap-1.5">
-                <Coins className="w-4 h-4 text-amber-500" /> +50 Gold Coins credited for causal explanation
+            <div className="flex items-center justify-between text-xs font-medium text-primary">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4" />
+                Dialogue mastery scored ({dialogueScore}%) and saved to profile.
               </span>
               <Button size="sm" variant="outline" onClick={() => handleResetTopic(topicId)}>
-                Restart Dialogue
+                Practice Again
               </Button>
             </div>
           ) : (
@@ -159,12 +192,12 @@ export const SocraticTutor: React.FC = () => {
                 type="text"
                 value={replyInput}
                 onChange={(e) => setReplyInput(e.target.value)}
-                placeholder="Type your explanation here (use scientific reasoning)..."
-                className="flex-1 h-10 px-3 rounded-lg border border-input bg-background text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                placeholder="Explain the underlying rule in your own words..."
+                className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-xs"
               />
-              <Button type="submit" className="gap-1.5">
-                <Send className="w-3.5 h-3.5" />
-                <span>Respond</span>
+              <Button type="submit" size="sm" className="gap-1.5">
+                <Send className="h-3.5 w-3.5" />
+                <span>Send</span>
               </Button>
             </form>
           )}

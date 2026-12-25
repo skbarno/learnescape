@@ -1,11 +1,12 @@
-"use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import type { Metadata } from "next";
+import { AuditView } from "@/components/congress/AuditView";
 
-export default function AuditRedirectPage() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace("/docs?section=audit");
-  }, [router]);
-  return <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">Redirecting to documentation...</div>;
+export const metadata: Metadata = {
+  title: "Live System Audit",
+  description:
+    "Execute real-time verification checks across Adaptive Policy, Curriculum RAG abstention, PII/injection guardrails, EN/BN parity, and backend proxy health.",
+};
+
+export default function AuditPage() {
+  return <AuditView />;
 }

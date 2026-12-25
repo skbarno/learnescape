@@ -1,85 +1,86 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { motion, useInView, useReducedMotion } from "framer-motion";
 import { useLanguage } from "@/lib/language-context";
 import { useAuth } from "@/lib/auth-context";
-import {
-  CHARACTERS_3D,
-  ARENA_3D_MODES,
-  SharedAnimationKey,
-} from "@/lib/characters";
+import { CHARACTERS_3D } from "@/lib/characters";
+import { NCTB_PHYSICS_2026_BOOK } from "@/lib/nctb-physics-2026";
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { ScrollStorySection } from "@/components/marketing/ScrollStorySection";
+import { TryItNowSection } from "@/components/marketing/TryItNowSection";
 import { FadeIn, StaggerItem } from "@/components/shared/MotionPrimitives";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Accordion } from "@/components/ui/accordion";
 import {
   ArrowRight,
-  Gamepad2,
   BookOpen,
-  Camera,
-  Shield,
+  Gamepad2,
+  Trophy,
   Users,
-  CheckCircle2,
-  Coins,
-  School,
   Sparkles,
   Play,
+  Coins,
+  ShieldCheck,
+  Layers,
+  Upload,
 } from "lucide-react";
 
-const LazyCharacterStage = dynamic(
+const LazyHeroArena = dynamic(
   () =>
-    import("@/components/game3d/CharacterLobbyViewer").then(
-      (mod) => mod.CharacterLobbyViewer
+    import("@/components/marketing/HeroInteractiveArena3D").then(
+      (mod) => mod.HeroInteractiveArena3D
     ),
   {
     ssr: false,
     loading: () => (
-      <div className="h-[360px] sm:h-[430px] w-full flex flex-col items-center justify-center p-6 space-y-3 bg-muted/20">
-        <Skeleton className="h-48 w-40 rounded-2xl" />
-        <Skeleton className="h-4 w-32" />
+      <div className="rounded-2xl border border-primary/30 bg-[#091311] overflow-hidden">
+        <div className="h-10 border-b border-white/10 bg-black/40" />
+        <div className="relative h-[380px] sm:h-[430px] w-full">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/media/hero-poster.png"
+            alt="Learnescape 3D Hero Preview"
+            className="h-full w-full object-cover opacity-80"
+          />
+        </div>
+        <div className="h-24 border-t border-white/10 bg-black/50" />
       </div>
     ),
   }
 );
 
-function CountUpNumber({ target, suffix = "" }: { target: number; suffix?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, amount: 0.5 });
+function CountUpMetric({ target, suffix = "" }: { target: number; suffix?: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const inView = useInView(ref, { once: true, amount: 0.4 });
   const reduced = useReducedMotion();
-  const [val, setVal] = useState(reduced ? target : 0);
+  const [val, setVal] = useState<number>(reduced ? target : 0);
 
   useEffect(() => {
     if (!inView || reduced) {
       setVal(target);
       return;
     }
-    let start = 0;
-    const duration = 700;
-    const startTs = performance.now();
-    let frame = 0;
+    const start = performance.now();
+    const duration = 900;
+    let raf = 0;
     const step = (now: number) => {
-      const progress = Math.min(1, (now - startTs) / duration);
+      const progress = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(eased * target);
-      if (current !== start) {
-        start = current;
-        setVal(current);
-      }
-      if (progress < 1) frame = requestAnimationFrame(step);
+      setVal(Math.round(eased * target));
+      if (progress < 1) raf = requestAnimationFrame(step);
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
   }, [inView, target, reduced]);
 
   return (
     <span ref={ref}>
-      {val}
+      {val.toLocaleString("en-US")}
       {suffix}
     </span>
   );
@@ -89,499 +90,348 @@ export function HomeView() {
   const { language } = useLanguage();
   const { user } = useAuth();
   const reduced = useReducedMotion();
-  const [selectedCharIdx, setSelectedCharIdx] = useState(0);
-  const [animState, setAnimState] = useState<SharedAnimationKey>("idle");
+  const [glowPos, setGlowPos] = useState<{ x: number; y: number }>({ x: 50, y: 20 });
+  const [racePctA, setRacePctA] = useState(42);
+  const [racePctB, setRacePctB] = useState(34);
 
-  const activeChar = CHARACTERS_3D[selectedCharIdx] || CHARACTERS_3D[0];
-  const dashboardHref =
-    user?.role === "admin"
-      ? "/admin"
-      : user?.role === "teacher"
-      ? "/teacher"
-      : "/app";
+  useEffect(() => {
+    if (reduced) return;
+    const id = setInterval(() => {
+      setRacePctA((v) => (v >= 96 ? 25 : v + 8));
+      setRacePctB((v) => (v >= 92 ? 18 : v + 7));
+    }, 1800);
+    return () => clearInterval(id);
+  }, [reduced]);
 
-  const metrics = [
+  const dashboardHref = user?.role === "admin" ? "/admin" : "/app";
+
+  const realStats = [
     {
-      value: 3,
-      labelEn: "Rigged 3D Characters",
-      labelBn: "রিগড ৩ডি ক্যারেক্টার",
+      num: 366,
+      titleBn: "পৃষ্ঠা ইনজেস্টেড (NCTB ২০২৬)",
+      titleEn: "Pages Ingested (NCTB 2026 Physics)",
     },
     {
-      value: 4,
-      labelEn: "Chambers Per Mission",
-      labelBn: "মিশনপ্রতি চেম্বার ধাপ",
+      num: 13,
+      titleBn: "টি অধ্যায় ম্যাপ করা",
+      titleEn: "Physics Chapters Mapped",
     },
     {
-      value: 5,
-      labelEn: "AI Tutor Modules",
-      labelBn: "এআই টিউটর মডিউল",
+      num: 1366,
+      titleBn: "টি সূচিবদ্ধ পাঠ্যবই প্যাসেজ",
+      titleEn: "Indexed Textbook Passages",
     },
     {
-      value: 12,
-      labelEn: "NCTB Class Levels",
-      labelBn: "এনসিটিবি শ্রেণি স্তর",
+      num: 7,
+      titleBn: "টি ইন্টারঅ্যাক্টিভ ল্যাব স্টেশন",
+      titleEn: "Interactive Lab Stations",
     },
   ];
 
-  const steps = [
+  const classCards = [
     {
-      num: "01",
-      icon: BookOpen,
-      titleEn: "Pick a chapter or upload notes",
-      titleBn: "অধ্যায় বাছাই বা নোট আপলোড",
-      descEn: "Select an NCTB Class 1-12 topic or upload your own PDF or textbook page to build a mission.",
-      descBn: "১ম-১২শ শ্রেণির এনসিটিবি অধ্যায় বেছে নিন অথবা নিজস্ব পিডিএফ বা বইয়ের পাতা আপলোড করুন।",
+      titleBn: "১ম - ৮ম শ্রেণি",
+      titleEn: "Class 1 - 8",
+      statusBn: "বই যুক্ত হলে আসছে",
+      statusEn: "Coming with books",
+      ready: false,
+      href: "/signup",
     },
     {
-      num: "02",
-      icon: Gamepad2,
-      titleEn: "Clear challenges inside the 3D arena",
-      titleBn: "৩ডি অ্যারেনায় চ্যালেঞ্জ সমাধান",
-      descEn: "Move your character, collect energy orbs, solve formula puzzles, and race friends in real time.",
-      descBn: "ক্যারেক্টার চালিয়ে এনার্জি সংগ্রহ করুন, সূত্রের ধাঁধা সমাধান করুন এবং বন্ধুদের সাথে খেলুন।",
+      titleBn: "৯ম - ১০ম শ্রেণি (পদার্থবিজ্ঞান)",
+      titleEn: "Class 9 - 10 (Physics)",
+      statusBn: "১৩ অধ্যায় + ৩ডি প্রস্তুত",
+      statusEn: "13 Chapters + 3D Ready",
+      ready: true,
+      href: "/app/escape/phy-c9-ch01",
     },
     {
-      num: "03",
-      icon: Camera,
-      titleEn: "Verify with handwritten khata proof",
-      titleBn: "হাতে লেখা খাতার প্রমাণ যাচাই",
-      descEn: "Write the final derivation on physical paper and upload a clear photo so AI Vision verifies your steps.",
-      descBn: "চূড়ান্ত প্রমাণটি খাতায় লিখে ছবি আপলোড করুন; এআই ভিশন ধাপে ধাপে সমাধান যাচাই করবে।",
+      titleBn: "১১শ - ১২শ শ্রেণি",
+      titleEn: "Class 11 - 12",
+      statusBn: "বই যুক্ত হলে আসছে",
+      statusEn: "Coming with books",
+      ready: false,
+      href: "/signup",
+    },
+    {
+      titleBn: "অন্যান্য (নিজস্ব PDF)",
+      titleEn: "Others (Custom Upload)",
+      statusBn: "ছবি বা PDF আপলোড করে খেলো",
+      statusEn: "Upload PDF/Photo to Play",
+      ready: true,
+      href: "/signup",
     },
   ];
-
-  const marqueeTags =
-    language === "bn"
-      ? [
-          "পদার্থবিজ্ঞান: গতি ও বল",
-          "রসায়ন: রাসায়নিক বন্ধন",
-          "উচ্চতর গণিত: সূচক ও লগারিদম",
-          "বাংলাদেশ ও বিশ্বপরিচয়",
-          "বাংলা ও ইংরেজি মাধ্যম",
-          "হাতে লেখা খাতা যাচাই",
-          "১ বনাম ১ রেস ও কো-অপ",
-        ]
-      : [
-          "Physics: Motion & Energy",
-          "Chemistry: Chemical Bonds",
-          "Higher Math: Exponentials",
-          "Bangladesh Studies",
-          "Bangla & English Bilingual",
-          "Handwritten Khata Vision",
-          "Co-Op & 1v1 Matches",
-        ];
 
   const faqItems =
     language === "bn"
       ? [
           {
             id: "faq-1",
-            question: "Learnescape কিভাবে শিক্ষার্থীদের পড়াশোনায় সাহায্য করে?",
+            question: "Learnescape-এ পড়াশোনা কীভাবে গেমের মতো হয়?",
             answer:
-              "Learnescape পাঠ্যবইয়ের অধ্যায়গুলোকে ৪-ধাপের ৩ডি মিশনে পরিণত করে। কেবল এমসিকিউ মুখস্থ না করে শিক্ষার্থীকে সূত্র প্রয়োগ ও হাতে লেখা সমাধান দেখাতে হয়।",
+              "প্রতিটি অধ্যায় একটি ৩ডি এস্কেপ লেভেল হিসেবে তৈরি। চরিত্র নিয়ে ঘুরে ঘুরে স্টেশনে প্রশ্ন সমাধান করলে দরজা খুলে যায় এবং ভল্ট জিতলে অধ্যায় সম্পূর্ণ হয়।",
           },
           {
             id: "faq-2",
-            question: "শিক্ষার্থীরা কি বাংলা ও ইংরেজি দুই ভাষাতেই ব্যবহার করতে পারবে?",
+            question: "গণিত ও পদার্থবিজ্ঞানের সমীকরণ কি পরিষ্কারভাবে দেখায়?",
             answer:
-              "হ্যাঁ। উপরের নেভিগেশন বার থেকে যেকোনো সময় বাংলা ও ইংরেজি ভাষা পরিবর্তন করা যায় এবং অধ্যায়ের প্রশ্ন ও টিউটর ব্যাখ্যা দুই ভাষাতেই পাওয়া যায়।",
+              "হ্যাঁ। সব ভগ্নাংশ, বর্গমূল, মাত্রা সমীকরণ ও গতির সূত্র KaTeX দিয়ে নিখুঁতভাবে রেন্ডার হয় এবং খাতায় লেখা অঙ্কের ছবি তুলেও যাচাই করা যায়।",
           },
           {
             id: "faq-3",
-            question: "শিক্ষক বা কোচিং সেন্টারের জন্য কী সুবিধা রয়েছে?",
+            question: "আমার শ্রেণির বই এখনও না থাকলে কীভাবে খেলব?",
             answer:
-              "শিক্ষকরা নিজস্ব ব্যাচ তৈরি করতে পারেন, অধ্যায়ভিত্তিক হোমওয়ার্ক অ্যাসাইন করতে পারেন, শিক্ষার্থীদের খাতার ছবি দেখতে পারেন এবং সিএসভি রিপোর্ট ডাউনলোড করতে পারেন।",
+              "'অন্যান্য' অপশনে আপনার নিজের বইয়ের পাতার ছবি বা পিডিএফ আপলোড করলেই তা থেকে খেলার উপযোগী গেম তৈরি হয়ে যাবে।",
           },
           {
             id: "faq-4",
-            question: "মোবাইল ডিভাইসে কি ৩ডি অ্যারেনা খেলা যাবে?",
+            question: "শিক্ষার্থীদের জন্য নিরাপত্তার ব্যবস্থা কী?",
             answer:
-              "হ্যাঁ। ডেস্কটপের কী-বোর্ড কন্ট্রোলের পাশাপাশি মোবাইলের জন্য অন-স্ক্রিন টাচ বাটন ও জয়স্টিক সাপোর্ট রয়েছে।",
+              "লিডারবোর্ডে কেবল ইউজারনেম দেখানো হয় (আসল নাম নয়), অপরিচিত কারো সাথে ফ্রি-টেক্সট চ্যাট নেই, এবং কোনো টাকা খরচ বা লুট-বক্স মেকানিক নেই।",
           },
         ]
       : [
           {
             id: "faq-1",
-            question: "How does Learnescape differ from a standard quiz app?",
+            question: "How does Learnescape turn a chapter into a game?",
             answer:
-              "Instead of passive multiple-choice drilling, every chapter mission combines a 3D movement arena, timed formula challenges, crisis problem-solving, and a handwritten notebook verification lock.",
+              "Each chapter loads as an interactive 3D world where you walk to stations, solve MCQs, creative questions, and notebook checks to unlock the exit vault.",
           },
           {
             id: "faq-2",
-            question: "Which classes and subjects are supported?",
+            question: "Do equations and handwritten math solutions work reliably?",
             answer:
-              "Learnescape supports NCTB Class 1 to 12 structures across Bangla and English versions, plus custom PDF or textbook photo uploads for self-learners.",
+              "Yes. Every fraction, power, unit, and kinematic equation renders cleanly with KaTeX math, and notebook photo checks combine deterministic checks with Vision review.",
           },
           {
             id: "faq-3",
-            question: "How can teachers use Learnescape with their classes?",
+            question: "What if my class textbooks are not loaded yet?",
             answer:
-              "Teachers receive a dedicated Teacher Workspace to organize batches with join codes, assign chapter escape missions, inspect submitted handwritten solutions, and export batch progress CSV files.",
+              "Pick Others on signup or upload a textbook page photo or PDF directly in the app to build a custom escape game.",
           },
           {
             id: "faq-4",
-            question: "Do students need a paid account to explore characters and arenas?",
+            question: "Is it safe for school students?",
             answer:
-              "New student accounts start with Starter hero Vanguard Operative and 500 coins. Additional characters are unlocked directly through gold coins earned inside matches.",
+              "Yes. Only handles are shown publicly, stranger free-text chat is blocked in favor of preset quick messages, and there are zero pay-to-win items or loot boxes.",
           },
         ];
 
-  const animOptions: { key: SharedAnimationKey; labelEn: string; labelBn: string }[] = [
-    { key: "idle", labelEn: "Idle", labelBn: "স্ট্যান্ড" },
-    { key: "walk", labelEn: "Walk", labelBn: "হাঁটা" },
-    { key: "run", labelEn: "Run", labelBn: "দৌড়" },
-    { key: "sneak", labelEn: "Stance", labelBn: "স্ট্যান্স" },
-    { key: "victory", labelEn: "Victory", labelBn: "বিজয়" },
-  ];
-
   return (
     <PublicLayout>
-      {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden border-b border-border/60">
+      {/* 1. HERO = THE REAL GAME */}
+      <section
+        onMouseMove={(e) => {
+          if (reduced) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          setGlowPos({
+            x: Math.round(((e.clientX - rect.left) / rect.width) * 100),
+            y: Math.round(((e.clientY - rect.top) / rect.height) * 100),
+          });
+        }}
+        className="relative overflow-hidden border-b border-border/60"
+      >
+        {/* Subtle Aurora + Grid Backdrop + Cursor Follow Glow */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 -top-40 h-96 bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.18),transparent_65%)]"
+          className="pointer-events-none absolute inset-0 opacity-45"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(101,146,135,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(101,146,135,0.08) 1px, transparent 1px)",
+            backgroundSize: "44px 44px",
+          }}
         />
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+          style={{
+            background: `radial-gradient(620px circle at ${glowPos.x}% ${glowPos.y}%, rgba(16,185,129,0.14), rgba(245,158,11,0.05) 45%, transparent 72%)`,
+          }}
+        />
+
+        <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-            {/* Hero Copy */}
+            {/* Left Copy */}
             <motion.div
               initial={reduced ? false : { opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
               className="lg:col-span-6 space-y-6"
             >
-              <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary px-3 py-1">
-                {language === "bn" ? "এআই-চালিত ৩ডি লার্নিং প্ল্যাটফর্ম" : "Interactive 3D Learning Platform"}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary px-3 py-1">
+                  {language === "bn" ? "NCTB ২০২৬ · ১ম-১২শ শ্রেণি" : "NCTB 2026 · Class 1-12"}
+                </Badge>
+                <Badge className="border-amber-400/40 bg-amber-500/15 text-amber-400 gap-1">
+                  <Coins className="h-3 w-3" />
+                  <span>{language === "bn" ? "খেলে কয়েন জিতো" : "Earn Mastery Coins"}</span>
+                </Badge>
+              </div>
 
-              <h1 className="type-display text-foreground">
-                {language === "bn"
-                  ? "পাঠ্যবইয়ের অধ্যায় শিখুন ৩ডি অ্যারেনায় খেলে।"
-                  : "Turn textbook chapters into playable 3D missions."}
+              <h1 className="type-display text-foreground tracking-tight">
+                {language === "bn" ? (
+                  <>
+                    যেকোনো অধ্যায়কে পরিণত করো{" "}
+                    <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-400 bg-clip-text text-transparent">
+                      ৩ডি মাল্টিপ্লেয়ার এস্কেপ গেমে।
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    Turn any textbook chapter into a{" "}
+                    <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-400 bg-clip-text text-transparent">
+                      3D multiplayer escape game.
+                    </span>
+                  </>
+                )}
               </h1>
 
               <p className="type-body text-muted-foreground max-w-xl">
                 {language === "bn"
-                  ? "বইয়ের পাতা বা এনসিটিবি অধ্যায় থেকে তৈরি ৪-ধাপের এস্কেপ মিশন খেলুন, এআই টিউটরের সাথে শিখুন এবং খাতার সমাধান যাচাই করে এগিয়ে যান।"
-                  : "Solve chapter puzzles in third-person 3D arenas, learn with an adaptive AI Tutor, and unlock doors with handwritten notebook proof."}
+                  ? "লাইভ ৩ডি গেমটিতে এখনই স্টেশনে ক্লিক করে একটি প্রশ্ন সমাধান করো, অথবা পুরো অধ্যায় খেলতে প্রবেশ করো।"
+                  : "Click any glowing station inside the live 3D plaza to test a Physics task right here, or jump straight into a full chapter."}{" "}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                {user ? (
-                  <Button asChild size="lg" className="gap-2">
-                    <Link href={dashboardHref}>
-                      <span>{language === "bn" ? "ড্যাশবোর্ডে যান" : "Go to dashboard"}</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button asChild size="lg" className="gap-2">
-                    <Link href="/signup">
-                      <span>{language === "bn" ? "শুরু করুন" : "Get started free"}</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                )}
+                <Button
+                  asChild
+                  size="lg"
+                  className="gap-2 bg-gradient-to-r from-emerald-600 to-teal-500 text-white hover:from-emerald-500 hover:to-teal-400 shadow-[0_10px_30px_-8px_rgba(16,185,129,0.75)] border-0 transition-transform hover:scale-[1.02]"
+                >
+                  <Link href={user ? dashboardHref : "/app/escape/phy-c9-ch01"}>
+                    <Play className="h-4 w-4" />
+                    <span>
+                      {user
+                        ? language === "bn"
+                          ? "আমার ড্যাশবোর্ডে যাও"
+                          : "Go to dashboard"
+                        : language === "bn"
+                        ? "ফ্রি খেলা শুরু করো"
+                        : "Start playing free"}
+                    </span>
+                  </Link>
+                </Button>
 
-                <Button asChild size="lg" variant="outline" className="gap-2">
-                  <Link href="/games">
-                    <Play className="h-4 w-4 text-primary" />
-                    <span>{language === "bn" ? "৩ডি অ্যারেনা দেখুন" : "Explore 3D Arenas"}</span>
+                <Button asChild size="lg" variant="outline" className="gap-2 hover:border-amber-400/50">
+                  <Link href="/#try-it-now">
+                    <span>{language === "bn" ? "কীভাবে কাজ করে দেখো" : "See how it works"}</span>
+                    <ArrowRight className="h-4 w-4" />
                   </Link>
                 </Button>
               </div>
             </motion.div>
 
-            {/* Live 3D Hero Stage */}
+            {/* Right Interactive Live 3D Arena */}
             <motion.div
               initial={reduced ? false : { opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
               className="lg:col-span-6"
             >
-              <Card className="overflow-hidden border-border/80 bg-card/90 shadow-elevated">
-                <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-                  <div>
-                    <div className="text-sm font-semibold text-foreground">
-                      {language === "bn" ? activeChar.nameBn : activeChar.nameEn}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {language === "bn" ? activeChar.titleBn : activeChar.titleEn}
-                    </div>
-                  </div>
-                  <Badge variant="secondary" className="gap-1">
-                    {activeChar.price === 0 ? (
-                      <span>{language === "bn" ? "ফ্রি স্টার্টার" : "Starter"}</span>
-                    ) : (
-                      <>
-                        <Coins className="h-3 w-3 text-amber-500" />
-                        <span>{activeChar.price}</span>
-                      </>
-                    )}
-                  </Badge>
-                </div>
-
-                <div className="relative h-[360px] sm:h-[420px] w-full bg-background/60">
-                  <LazyCharacterStage
-                    character={activeChar}
-                    animationState={animState}
-                    heightClass="h-full"
-                    autoRotate
-                  />
-                </div>
-
-                <div className="border-t border-border bg-muted/30 px-4 py-3 space-y-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {animOptions.map((opt) => (
-                      <Button
-                        key={opt.key}
-                        type="button"
-                        size="sm"
-                        variant={animState === opt.key ? "default" : "outline"}
-                        onClick={() => setAnimState(opt.key)}
-                        className="h-7 px-2.5 text-xs"
-                      >
-                        {language === "bn" ? opt.labelBn : opt.labelEn}
-                      </Button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {CHARACTERS_3D.map((char, idx) => (
-                      <button
-                        key={char.id}
-                        type="button"
-                        onClick={() => setSelectedCharIdx(idx)}
-                        className={`rounded-lg border p-2 text-left transition-colors ${
-                          selectedCharIdx === idx
-                            ? "border-primary bg-primary/10"
-                            : "border-border bg-card hover:bg-muted/60"
-                        }`}
-                      >
-                        <div className="truncate text-xs font-semibold text-foreground">
-                          {language === "bn" ? char.nameBn : char.nameEn}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {char.price === 0
-                            ? language === "bn"
-                              ? "স্টার্টার"
-                              : "Starter"
-                            : `${char.price} Coins`}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </Card>
+              <LazyHeroArena language={language} />
             </motion.div>
           </div>
         </div>
       </section>
 
-      {/* 2. VERIFIABLE NUMBERS + MARQUEE */}
+      {/* 2. REAL MEASURED NUMBERS ONLY */}
       <section className="border-b border-border/60 bg-card/40">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
-            {metrics.map((m, idx) => (
-              <StaggerItem key={m.labelEn} index={idx}>
-                <div className="rounded-xl border border-border/70 bg-card p-5 text-center">
-                  <div className="text-3xl sm:text-4xl font-bold tracking-tight text-primary font-mono">
-                    <CountUpNumber target={m.value} />
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            {realStats.map((m, idx) => (
+              <StaggerItem key={m.titleEn} index={idx}>
+                <div className="rounded-xl border border-border/70 bg-card/80 backdrop-blur-sm p-5 text-center space-y-1 hover:border-primary/40 transition-colors">
+                  <div className="text-2xl sm:text-3xl font-bold font-mono tracking-tight bg-gradient-to-r from-emerald-400 to-amber-400 bg-clip-text text-transparent">
+                    <CountUpMetric target={m.num} />
                   </div>
-                  <div className="mt-1 text-xs sm:text-sm text-muted-foreground">
-                    {language === "bn" ? m.labelBn : m.labelEn}
+                  <div className="text-xs text-muted-foreground font-medium">
+                    {language === "bn" ? m.titleBn : m.titleEn}
                   </div>
                 </div>
               </StaggerItem>
             ))}
           </div>
         </div>
-
-        {/* Continuous Marquee Strip */}
-        <div className="overflow-hidden border-t border-border/60 bg-muted/25 py-3">
-          <div className={reduced ? "flex flex-wrap justify-center gap-4 px-4" : "flex w-max gap-4"}>
-            <motion.div
-              className="flex shrink-0 items-center gap-3 pr-3"
-              animate={reduced ? undefined : { x: ["0%", "-50%"] }}
-              transition={
-                reduced
-                  ? undefined
-                  : { duration: 28, repeat: Infinity, ease: "linear" }
-              }
-            >
-              {[...marqueeTags, ...marqueeTags].map((tag, i) => (
-                <span
-                  key={`${tag}-${i}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground whitespace-nowrap"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                  {tag}
-                </span>
-              ))}
-            </motion.div>
-          </div>
-        </div>
       </section>
 
-      {/* 3. HOW IT WORKS (3 STEPS) */}
-      <section id="how-it-works" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <FadeIn className="max-w-2xl space-y-2 mb-12">
-          <div className="text-xs font-semibold uppercase tracking-wider text-primary">
-            {language === "bn" ? "কাজের পদ্ধতি" : "How it works"}
-          </div>
-          <h2 className="type-h1 text-foreground">
-            {language === "bn"
-              ? "তিনটি সহজ ধাপে অধ্যায় আয়ত্ত করুন"
-              : "From textbook chapter to verified mastery in three steps"}
-          </h2>
-        </FadeIn>
+      {/* 3. PINNED SCROLL STORYTELLING */}
+      <ScrollStorySection language={language} />
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {steps.map((step, idx) => {
-            const Icon = step.icon;
-            return (
-              <StaggerItem key={step.num} index={idx}>
-                <Card className="h-full border-border/80 hover:border-primary/40 transition-colors">
-                  <CardContent className="p-6 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <span className="text-xs font-mono font-semibold text-muted-foreground">
-                        {step.num}
-                      </span>
-                    </div>
-                    <h3 className="type-h3 text-foreground">
-                      {language === "bn" ? step.titleBn : step.titleEn}
-                    </h3>
-                    <p className="text-sm text-muted-foreground leading-relaxed">
-                      {language === "bn" ? step.descBn : step.descEn}
-                    </p>
-                  </CardContent>
-                </Card>
-              </StaggerItem>
-            );
-          })}
-        </div>
-      </section>
+      {/* 4. TRY IT NOW (3 REAL INTERACTIVE TABS + VOICE GUIDE) */}
+      <TryItNowSection language={language} />
 
-      {/* 4. GAMES PREVIEW */}
-      <section id="games" className="border-y border-border/60 bg-card/30">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
-            <div className="space-y-2 max-w-2xl">
-              <div className="text-xs font-semibold uppercase tracking-wider text-primary">
-                {language === "bn" ? "৩ডি অ্যারেনা মিশন" : "Playable Arenas"}
-              </div>
-              <h2 className="type-h1 text-foreground">
-                {language === "bn"
-                  ? "বিষয়ভিত্তিক ৩ডি পরিবেশে অনুশীলন"
-                  : "Four themed arenas built for active problem-solving"}
-              </h2>
+      {/* 5. REAL 13-CHAPTER NCTB MARQUEE */}
+      <section id="chapters" className="border-y border-border/60 bg-muted/20 py-10 overflow-hidden">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-primary">
+              {language === "bn" ? "NCTB ২০২৬ সংস্করণ (১৩ অধ্যায়)" : "NCTB 2026 Verified Syllabus"}
             </div>
-            <Button asChild variant="outline" className="w-fit gap-2">
-              <Link href="/games">
-                <span>{language === "bn" ? "সব অ্যারেনা দেখুন" : "View all arenas"}</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Button>
+            <h2 className="type-h2 text-foreground">
+              {language === "bn" ? "নবম-দশম পদার্থবিজ্ঞানের সব অধ্যায়" : "All 13 SSC Physics Chapters Indexed"}
+            </h2>
           </div>
+          <Badge variant="outline" className="font-mono text-[11px]">
+            366 pp · 1,366 chunks
+          </Badge>
+        </div>
 
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {ARENA_3D_MODES.map((mode, idx) => (
-              <StaggerItem key={mode.id} index={idx}>
-                <Card className="h-full flex flex-col justify-between hover:border-primary/40 transition-colors">
-                  <CardContent className="p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="outline" className="text-[11px]">
-                        {mode.difficulty}
-                      </Badge>
-                      <span className="text-xs font-mono font-semibold text-amber-500">
-                        +{mode.coinReward} Coins
-                      </span>
-                    </div>
-                    <div>
-                      <h3 className="text-base font-semibold text-foreground">
-                        {language === "bn" ? mode.nameBn : mode.nameEn}
-                      </h3>
-                      <p className="text-xs font-medium text-primary mt-0.5">
-                        {language === "bn" ? mode.subjectBn : mode.subjectEn}
-                      </p>
-                    </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {language === "bn" ? mode.descBn : mode.descEn}
-                    </p>
-                  </CardContent>
-                  <div className="px-5 pb-5">
-                    <Button asChild size="sm" variant="secondary" className="w-full gap-1.5">
-                      <Link href={user ? `/app/escape/${mode.roomId}?arena=${mode.arenaType}` : "/games"}>
-                        <Play className="h-3.5 w-3.5" />
-                        <span>{language === "bn" ? "প্রবেশ করুন" : "Preview mission"}</span>
-                      </Link>
-                    </Button>
-                  </div>
-                </Card>
-              </StaggerItem>
-            ))}
-          </div>
+        <div className="l2s-marquee-track gap-3 px-4">
+          {[...NCTB_PHYSICS_2026_BOOK.chapters, ...NCTB_PHYSICS_2026_BOOK.chapters].map((ch, i) => (
+            <Link
+              key={`${ch.chapterNumber}-${i}`}
+              href={ch.escapeRoomId ? `/app/escape/${ch.escapeRoomId}` : "/app/tutor"}
+              className="shrink-0 rounded-full border border-border/80 bg-card/80 px-4 py-2 text-xs font-medium text-foreground hover:border-primary/60 hover:bg-primary/10 transition-colors flex items-center gap-2"
+            >
+              <span className="font-mono text-amber-400">#{ch.chapterNumber}</span>
+              <span>{language === "bn" ? ch.titleBn : ch.titleEn}</span>
+              <span className="text-[10px] text-muted-foreground font-mono">
+                p.{ch.bookPageStart}
+              </span>
+            </Link>
+          ))}
         </div>
       </section>
 
-      {/* 5. CHARACTERS & REWARDS */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <FadeIn className="max-w-2xl space-y-2 mb-10">
+      {/* 6. CHOOSE YOUR CLASS GRID (HONEST AVAILABILITY) */}
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+        <FadeIn className="max-w-2xl space-y-2 mb-8">
           <div className="text-xs font-semibold uppercase tracking-wider text-primary">
-            {language === "bn" ? "ক্যারেক্টার ও রিওয়ার্ড" : "Characters & Progression"}
+            {language === "bn" ? "শ্রেণি নির্বাচন" : "Choose Your Class"}
           </div>
           <h2 className="type-h1 text-foreground">
-            {language === "bn"
-              ? "পড়াশোনার কয়েন দিয়ে নতুন হিরো আনলক করুন"
-              : "Earn coins through mastery, unlock new 3D heroes"}
+            {language === "bn" ? "তোমার শ্রেণি অনুযায়ী শুরু করো" : "Pick Your Level Honestly"}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {language === "bn"
-              ? "প্রতিটি মিশন ও খাতার প্রমাণ শেষে গোল্ড কয়েন ও এক্সপি জমা হয়।"
-              : "Every completed chapter and verified proof awards XP and coins with real syllabus progression."}
-          </p>
         </FadeIn>
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-          {CHARACTERS_3D.map((char, idx) => (
-            <StaggerItem key={char.id} index={idx}>
-              <Card className="h-full border-border/80">
-                <CardContent className="p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <Badge variant="outline">{char.rarity}</Badge>
-                    <span className="text-xs font-mono font-semibold text-amber-500">
-                      {char.price === 0 ? "Free Starter" : `${char.price} Coins`}
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-foreground">
-                      {language === "bn" ? char.nameBn : char.nameEn}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {classCards.map((c, idx) => (
+            <StaggerItem key={c.titleEn} index={idx}>
+              <Card className={`h-full border-border/80 ${c.ready ? "border-primary/40 bg-primary/5" : "bg-card/60"}`}>
+                <CardContent className="p-5 flex flex-col justify-between h-full space-y-4">
+                  <div className="space-y-2">
+                    <Badge variant={c.ready ? "success" : "secondary"} className="text-[10px]">
+                      {language === "bn" ? c.statusBn : c.statusEn}
+                    </Badge>
+                    <h3 className="text-base font-bold text-foreground">
+                      {language === "bn" ? c.titleBn : c.titleEn}
                     </h3>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {language === "bn" ? char.loreBn : char.loreEn}
-                    </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/70 text-xs">
-                    <div>
-                      <div className="text-muted-foreground">
-                        {language === "bn" ? "গতি" : "Speed"}
-                      </div>
-                      <div className="font-mono font-semibold text-foreground">
-                        {char.speedStat}/100
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">
-                        {language === "bn" ? "বোনাস" : "Coin Bonus"}
-                      </div>
-                      <div className="font-mono font-semibold text-primary">
-                        +{char.bonusCoinPct}%
-                      </div>
-                    </div>
-                  </div>
+                  <Button asChild size="sm" variant={c.ready ? "default" : "outline"} className="w-full gap-1.5">
+                    <Link href={c.href}>
+                      {c.href.includes("phy") ? <Gamepad2 className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
+                      <span>
+                        {c.ready
+                          ? language === "bn"
+                            ? "এখনই শুরু করো"
+                            : "Enter Now"
+                          : language === "bn"
+                          ? "সাইন আপ ও আপলোড"
+                          : "Upload Own PDF"}
+                      </span>
+                    </Link>
+                  </Button>
                 </CardContent>
               </Card>
             </StaggerItem>
@@ -589,102 +439,125 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 6. FOR TEACHERS */}
-      <section id="for-teachers" className="border-y border-border/60 bg-card/30">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-            <FadeIn className="lg:col-span-6 space-y-5">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
-                <School className="h-4 w-4" />
-                <span>{language === "bn" ? "শিক্ষকদের জন্য" : "For Teachers & Institutions"}</span>
-              </div>
-              <h2 className="type-h1 text-foreground">
-                {language === "bn"
-                  ? "ব্যাচ পরিচালনা এবং হাতে লেখা খাতার সমাধান যাচাই এক জায়গায়"
-                  : "Assign chapter missions and inspect student notebook proofs"}
-              </h2>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {language === "bn"
-                  ? "জয়েন কোডের মাধ্যমে ক্লাস ব্যাচ খুলুন, শিক্ষার্থীদের দুর্বল অধ্যায় শনাক্ত করুন এবং এক ক্লিকে রিপোর্ট ডাউনলোড করুন।"
-                  : "Create classroom batches with shareable join codes, monitor real-time completion, inspect handwritten proofs, and export progress CSV reports."}
-              </p>
-              <ul className="space-y-2.5 text-sm text-foreground">
-                {[
-                  language === "bn" ? "শ্রেণি ও ব্যাচভিত্তিক জয়েন কোড" : "Batch management with 6-character join codes",
-                  language === "bn" ? "অধ্যায়ভিত্তিক এস্কেপ হোমওয়ার্ক অ্যাসাইন" : "Chapter mission assignments with due dates",
-                  language === "bn" ? "হাতে লেখা খাতার স্কোর ও এআই মূল্যায়ন" : "Handwritten khata grading review & CSV export",
-                ].map((bullet) => (
-                  <li key={bullet} className="flex items-center gap-2.5">
-                    <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
-                    <span>{bullet}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="pt-2">
-                <Button asChild variant="outline" className="gap-2">
-                  <Link href="/for-teachers">
-                    <span>{language === "bn" ? "শিক্ষক পোর্টাল সম্পর্কে জানুন" : "Explore Teacher Workspace"}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </div>
-            </FadeIn>
+      {/* 7. MULTIPLAYER RACE + CHARACTERS & WARDROBE */}
+      <section className="border-y border-border/60 bg-card/30 py-14">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Multiplayer Preview */}
+          <div className="lg:col-span-5 space-y-4">
+            <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
+              {language === "bn" ? "মাল্টিপ্লেয়ার রেস ও কো-অপ" : "Multiplayer & AI Classmate"}
+            </Badge>
+            <h2 className="type-h2 text-foreground">
+              {language === "bn"
+                ? "বন্ধুর সাথে লাইভ রেস, নিরাপদ চ্যাটসহ"
+                : "Live Friend Races with Child-Safe Controls"}
+            </h2>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {language === "bn"
+                ? "রুম কোড শেয়ার করে বন্ধুদের আমন্ত্রণ জানাও। ২০ সেকেন্ডে সহপাঠী না এলে লেবেলযুক্ত এআই সহপাঠী যোগ দেবে।"
+                : "Share a 6-digit room invite across browsers; AI classmates auto-fill after 20s if friends are offline."}
+            </p>
 
-            <FadeIn delay={0.1} className="lg:col-span-6">
-              <Card className="border-border/80 bg-card p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-border pb-3">
-                  <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-primary" />
-                    <span className="text-sm font-semibold text-foreground">
-                      {language === "bn" ? "এআই টিউটর ও ব্যাচ সিঙ্ক" : "Classroom & AI Tutor Highlights"}
-                    </span>
+            <Card className="border-primary/30 bg-[#0b1613] text-white">
+              <CardContent className="p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>{language === "bn" ? "অধ্যায় ১ রেস (নমুনা)" : "Ch. 1 Race Preview (Sample)"}</span>
+                  </span>
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between font-mono text-[11px]">
+                    <span className="text-emerald-300">@tanvir_09</span>
+                    <span>{racePctA}%</span>
                   </div>
-                  <Badge variant="outline">Class 1-12</Badge>
+                  <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-700" style={{ width: `${racePctA}%` }} />
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  {[
-                    {
-                      icon: Sparkles,
-                      title: language === "bn" ? "ব্লুম অ্যাডাপ্টিভ টিউটর" : "Bloom Adaptive Tutor",
-                      desc: language === "bn" ? "উত্তরের সময় ও নির্ভুলতা অনুযায়ী প্রশ্ন স্তর পরিবর্তন" : "Scales across Bloom levels 1-6 using response latency",
-                    },
-                    {
-                      icon: Camera,
-                      title: language === "bn" ? "ভিজ্যুয়াল খাতা বিশ্লেষক" : "Visual Khata Analyzer",
-                      desc: language === "bn" ? "হাতে লেখা ধাপে ধাপে গাণিতিক সমাধান যাচাই" : "Reviews intermediate algebraic and derivation steps",
-                    },
-                    {
-                      icon: Shield,
-                      title: language === "bn" ? "রোল-ভিত্তিক নিরাপত্তা" : "Role-Isolated Access",
-                      desc: language === "bn" ? "শিক্ষার্থী ও শিক্ষকের আলাদা ওয়ার্কস্পেস" : "Separate workspaces for students, teachers, and admins",
-                    },
-                    {
-                      icon: Users,
-                      title: language === "bn" ? "কো-অপ ও ১ বনাম ১" : "Squad & 1v1 Modes",
-                      desc: language === "bn" ? "রুম কোডের মাধ্যমে একসাথে অনুশীলন" : "Room-code practice sessions with live squad progress",
-                    },
-                  ].map((item) => {
-                    const ItemIcon = item.icon;
-                    return (
-                      <div key={item.title} className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-1.5">
-                        <div className="flex items-center gap-2 font-semibold text-foreground">
-                          <ItemIcon className="h-3.5 w-3.5 text-primary" />
-                          <span>{item.title}</span>
-                        </div>
-                        <p className="text-muted-foreground leading-snug">{item.desc}</p>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between font-mono text-[11px]">
+                    <span className="text-amber-300">@sathi_ai (AI Classmate)</span>
+                    <span>{racePctB}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-amber-400 to-rose-400 transition-all duration-700" style={{ width: `${racePctB}%` }} />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 pt-1 text-[10px]">
+                  <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5">দারুণ সমাধান!</span>
+                  <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5">ভল্টে চলো!</span>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Characters & Wardrobe Preview */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+                  {language === "bn" ? "ক্যারেক্টার ও ওয়ার্ডরোব" : "Friendly Heroes & Wardrobe"}
+                </div>
+                <h2 className="type-h2 text-foreground">
+                  {language === "bn"
+                    ? "পড়াশোনার কয়েন দিয়ে ক্যারেক্টার সাজাও"
+                    : "Zero Pay-to-Win: Earn Cosmetics by Studying"}
+                </h2>
+              </div>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/app/armory">
+                  {language === "bn" ? "সব দেখো" : "Open Wardrobe"}
+                </Link>
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {CHARACTERS_3D.map((char) => (
+                <Card key={char.id} className="border-border/80 hover:border-amber-400/50 transition-colors">
+                  <CardContent className="p-4 space-y-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="h-3 w-3 rounded-full"
+                        style={{ backgroundColor: char.accentHex }}
+                      />
+                      <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-400">
+                        {char.rarity}
+                      </Badge>
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">
+                        {language === "bn" ? char.nameBn : char.nameEn}
                       </div>
-                    );
-                  })}
-                </div>
-              </Card>
-            </FadeIn>
+                      <div className="text-[11px] text-muted-foreground">
+                        {language === "bn" ? char.titleBn : char.titleEn}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      {language === "bn" ? char.loreBn : char.loreEn}
+                    </p>
+                    <div className="pt-2 border-t border-border flex items-center justify-between font-mono text-[11px]">
+                      <span className="text-amber-400 flex items-center gap-1">
+                        <Coins className="h-3 w-3" />
+                        {char.price === 0 ? (language === "bn" ? "ফ্রি" : "Free") : char.price}
+                      </span>
+                      <span className="text-emerald-400">+{char.bonusCoinPct}% XP</span>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 7. FAQ */}
-      <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <FadeIn className="text-center space-y-2 mb-10">
+      {/* 8. FAQ */}
+      <section className="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
+        <FadeIn className="text-center space-y-2 mb-8">
           <div className="text-xs font-semibold uppercase tracking-wider text-primary">
             {language === "bn" ? "সাধারণ প্রশ্নোত্তর" : "FAQ"}
           </div>
@@ -692,45 +565,38 @@ export function HomeView() {
             {language === "bn" ? "প্রয়োজনীয় প্রশ্নের উত্তর" : "Frequently asked questions"}
           </h2>
         </FadeIn>
-
         <Accordion items={faqItems} />
       </section>
 
-      {/* 8. FINAL CTA */}
-      <section className="border-t border-border/60 bg-card/40">
-        <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8 text-center space-y-5">
-          <h2 className="type-h1 text-foreground">
+      {/* 9. FINAL CTA */}
+      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-3xl border border-primary/40 bg-gradient-to-br from-emerald-950/70 via-card to-amber-950/30 p-8 sm:p-12 text-center space-y-5 shadow-elevated">
+          <h2 className="type-h1 text-foreground max-w-2xl mx-auto">
             {language === "bn"
-              ? "আপনার প্রথম ৩ডি মিশন শুরু করতে প্রস্তুত?"
-              : "Ready to turn studying into an active 3D mission?"}
+              ? "মুখস্থ নয়, আজ থেকেই ৩ডি এস্কেপ খেলে পদার্থবিজ্ঞান শেখা শুরু করো"
+              : "Stop cramming. Escape your first Physics chapter in 3D today."}
           </h2>
           <p className="text-sm text-muted-foreground max-w-xl mx-auto">
             {language === "bn"
-              ? "বিনামূল্যে অ্যাকাউন্ট তৈরি করুন অথবা ডেমো অ্যাকাউন্ট দিয়ে প্ল্যাটফর্মটি ঘুরে দেখুন।"
-              : "Create an account in seconds or explore directly using our demo workspaces."}
+              ? "লগইন ছাড়াই অধ্যায় ১ বিনামূল্যে খেলে দেখো, কিংবা ফ্রি অ্যাকাউন্ট খুলে তোমার শ্রেণির অগ্রগতি সেভ করো।"
+              : "Try Physics Chapter 1 as a guest with zero signup, or create a free account to track syllabus mastery."}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Button asChild size="lg" className="gap-2">
-              <Link href={user ? dashboardHref : "/signup"}>
-                <span>
-                  {user
-                    ? language === "bn"
-                      ? "ড্যাশবোর্ডে যান"
-                      : "Go to dashboard"
-                    : language === "bn"
-                    ? "ফ্রি অ্যাকাউন্ট খুলুন"
-                    : "Get started free"}
-                </span>
-                <ArrowRight className="h-4 w-4" />
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Button
+              asChild
+              size="lg"
+              className="gap-2 bg-gradient-to-r from-emerald-600 to-teal-500 text-white hover:from-emerald-500 hover:to-teal-400 border-0 shadow-[0_10px_30px_-8px_rgba(16,185,129,0.75)]"
+            >
+              <Link href="/app/escape/phy-c9-ch01">
+                <Gamepad2 className="h-4 w-4" />
+                <span>{language === "bn" ? "এখনই গেম শুরু করো" : "Play Chapter 1 Free"}</span>
               </Link>
             </Button>
-            {!user && (
-              <Button asChild size="lg" variant="outline">
-                <Link href="/demo">
-                  {language === "bn" ? "ডেমো দেখুন" : "Try demo accounts"}
-                </Link>
-              </Button>
-            )}
+            <Button asChild size="lg" variant="outline">
+              <Link href="/signup">
+                <span>{language === "bn" ? "ফ্রি অ্যাকাউন্ট খুলুন" : "Create Free Account"}</span>
+              </Link>
+            </Button>
           </div>
         </div>
       </section>

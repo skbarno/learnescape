@@ -1,11 +1,12 @@
-"use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import type { Metadata } from "next";
+import { SecurityView } from "@/components/congress/SecurityView";
 
-export default function SecurityRedirectPage() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace("/docs?section=security");
-  }, [router]);
-  return <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">Redirecting to documentation...</div>;
+export const metadata: Metadata = {
+  title: "Security, Privacy & Responsible AI",
+  description:
+    "Truthful documentation of implemented guardrails, PII redaction, bilingual fairness checks, data portability, and backend provisioning status.",
+};
+
+export default function SecurityPage() {
+  return <SecurityView />;
 }

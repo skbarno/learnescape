@@ -35,18 +35,13 @@ export function PublicFooter() {
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <Link href="/games" className="hover:text-foreground transition-colors">
-                  {t("nav.games")}
-                </Link>
-              </li>
-              <li>
                 <Link href="/how-it-works" className="hover:text-foreground transition-colors">
                   {t("nav.how_it_works")}
                 </Link>
               </li>
               <li>
-                <Link href="/for-teachers" className="hover:text-foreground transition-colors">
-                  {t("nav.for_teachers")}
+                <Link href="/signup" className="hover:text-foreground transition-colors">
+                  {t("nav.signup")}
                 </Link>
               </li>
               <li>
@@ -57,25 +52,35 @@ export function PublicFooter() {
             </ul>
           </div>
 
-          {/* Resources */}
+          {/* For Judges */}
           <div className="space-y-3">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-              {t("footer.resources")}
+              {language === "bn" ? "বিচারকদের জন্য" : "For Judges"}
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <Link href="/docs" className="hover:text-foreground transition-colors">
-                  {t("nav.docs")}
+                <Link href="/demo" className="hover:text-foreground transition-colors">
+                  {t("nav.demo")}
                 </Link>
               </li>
               <li>
-                <Link href="/docs?section=architecture" className="hover:text-foreground transition-colors">
+                <Link href="/requirements" className="hover:text-foreground transition-colors">
+                  {t("footer.requirements")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/architecture" className="hover:text-foreground transition-colors">
                   {t("footer.architecture")}
                 </Link>
               </li>
               <li>
-                <Link href="/docs?section=data" className="hover:text-foreground transition-colors">
+                <Link href="/data" className="hover:text-foreground transition-colors">
                   {t("footer.data")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/presentation" className="hover:text-foreground transition-colors">
+                  {t("footer.presentation")}
                 </Link>
               </li>
             </ul>
@@ -87,6 +92,16 @@ export function PublicFooter() {
               {t("footer.legal")} &amp; {t("footer.contact")}
             </h4>
             <ul className="space-y-2 text-xs">
+              <li>
+                <Link href="/security" className="hover:text-foreground transition-colors">
+                  {t("footer.security")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/audit" className="hover:text-foreground transition-colors">
+                  {t("footer.audit")}
+                </Link>
+              </li>
               <li>
                 <Link href="/privacy" className="hover:text-foreground transition-colors">
                   {t("footer.privacy")}

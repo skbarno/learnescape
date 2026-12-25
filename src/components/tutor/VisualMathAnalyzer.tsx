@@ -7,6 +7,8 @@ import {
   loadTutorTelemetry,
   saveTutorTelemetry,
 } from "@/lib/ai-teacher-engine";
+import { requestServerVisionGrade } from "@/lib/server-client";
+import { MathText } from "@/components/shared/MathText";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -154,6 +156,8 @@ export const VisualMathAnalyzer: React.FC = () => {
   const [auditResult, setAuditResult] = useState<{
     passed: boolean;
     stepFindings: { lineNum: number; text: string; ok: boolean; note: string }[];
+    modeNotice?: string;
+    serverFeedback?: string;
   } | null>(null);
 
   const handleSelectSample = (id: string) => {
@@ -176,33 +180,47 @@ export const VisualMathAnalyzer: React.FC = () => {
   };
 
   const handleLoadBuggyDraft = () => {
-    setImagePreview(
-      "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80"
-    );
+    const svgSample =
+      "data:image/svg+xml;utf8," +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="220" viewBox="0 0 540 220"><rect width="540" height="220" fill="#121716"/><text x="24" y="48" fill="#10b981" font-family="monospace" font-size="14">Sample Student Khata Draft</text><text x="24" y="92" fill="#e4e4e7" font-family="monospace" font-size="15">1. Given: u = 20 m/s, v = 0, a = -4 m/s^2</text><text x="24" y="130" fill="#fbbf24" font-family="monospace" font-size="15">2. v^2 = u^2 + 2as =&gt; 0 = 400 + 8s</text><text x="24" y="168" fill="#e4e4e7" font-family="monospace" font-size="15">3. Therefore s = 50 m</text></svg>`
+      );
+    setImagePreview(svgSample);
     setStepsText(sample.defaultStudentSteps.join("\n"));
     setAuditResult(null);
   };
 
-  const handleRunVisualAnalysis = () => {
+  const handleRunVisualAnalysis = async () => {
     setIsAnalyzing(true);
-    setTimeout(() => {
-      const lines = stepsText
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean);
-      const res = sample.stepCorrections.check(lines);
-      setAuditResult(res);
-      setIsAnalyzing(false);
+    const lines = stepsText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
 
-      if (res.passed) {
-        const snap = loadTutorTelemetry();
-        saveTutorTelemetry({
-          ...snap,
-          handwrittenChecksPassed: snap.handwrittenChecksPassed + 1,
-        });
-        addReward(60, 40);
-      }
-    }, 900);
+    const serverRes = await requestServerVisionGrade({
+      stepsText: lines,
+      problemTitle: sample.title,
+      hasImageUpload: Boolean(imagePreview),
+      imageBase64:
+        imagePreview && !imagePreview.startsWith("data:image/svg") ? imagePreview : undefined,
+    });
+
+    const res = sample.stepCorrections.check(lines);
+    setAuditResult({
+      ...res,
+      modeNotice: serverRes.notice,
+      serverFeedback: serverRes.feedback,
+    });
+    setIsAnalyzing(false);
+
+    if (res.passed) {
+      const snap = loadTutorTelemetry();
+      saveTutorTelemetry({
+        ...snap,
+        handwrittenChecksPassed: snap.handwrittenChecksPassed + 1,
+      });
+      addReward(60, 40);
+    }
   };
 
   return (
@@ -346,6 +364,18 @@ export const VisualMathAnalyzer: React.FC = () => {
                 <p className="text-xs text-muted-foreground leading-relaxed">{step.note}</p>
               </div>
             ))
+          )}
+
+          {auditResult?.modeNotice && (
+            <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">Execution Mode: </span>
+              {auditResult.modeNotice}
+              {auditResult.serverFeedback && (
+                <div className="mt-1 text-foreground leading-relaxed">
+                  <MathText text={auditResult.serverFeedback} />
+                </div>
+              )}
+            </div>
           )}
 
           {auditResult?.passed && (

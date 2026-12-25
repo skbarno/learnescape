@@ -3,7 +3,7 @@ import { LeaderboardView } from "@/components/student/LeaderboardView";
 
 export const metadata: Metadata = {
   title: "Leaderboard",
-  description: "View class rankings, syllabus mastery percentages, and scholar XP.",
+  description: "Bangladesh class-wide leaderboard ranked by syllabus mastery and escape XP.",
 };
 
 export default function LeaderboardPage() {

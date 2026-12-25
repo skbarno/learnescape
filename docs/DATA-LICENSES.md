@@ -1,0 +1,11 @@
+# Data Sources & Curriculum Licenses (`docs/DATA-LICENSES.md`)
+
+All educational texts, citations, and open research datasets integrated or referenced in Learnescape are tracked here with license terms and attribution rules.
+
+| Source | Material Used | License & Usage Terms | Attribution In-App |
+|---|---|---|---|
+| **NCTB Bangladesh (National Curriculum and Textbook Board)** | Class 1-12 curriculum scope; verified ingestion from official **2026 Academic Year Revised Edition** (`Secondary (BV)-2026_Class 9-10_Physics_compressed.pdf`, Oct 2025 revision, 366 PDF pages, 13 chapters) for `ভৌত রাশি এবং তাদের পরিমাপ` (Ch. 1, pp. 1-31) and `গতি` (Ch. 2, pp. 32-61). | Official Bangladesh government free distribution textbooks for educational access (`nctb.gov.bd` / `ebook.gov.bd`, গণপ্রজাতন্ত্রী বাংলাদেশ সরকার কর্তৃক বিনামূল্যে বিতরণের জন্য). Non-commercial/educational attribution preserved; exact edition year (2026) and book page numbers stored per record. Verification confirmed 0 embedded text characters (Adobe Illustrator outlined pages), so Vision OCR (`/ocr-page`) and visual verification are required. | Displays Book Title, Class, Chapter, Edition Year (2026), and Page Number on every question & citation (`NCTB ২০২৬ · ৯ম-১০ম পদার্থবিজ্ঞান · অধ্যায় ১ · পৃষ্ঠা X`). |
+| **OpenStax (Rice University)** | University Physics Vol. 1 & 3, Chemistry 2e (Kinematics, Work & Energy, Optics, Atomic Structure, Bonding, Stoichiometry) | **CC BY 4.0** (Creative Commons Attribution 4.0 International). Freely adaptable and remixable with source attribution. | Explicit `OpenStax · CC BY 4.0` badge + clickable source link on every English/bilingual passage. |
+| **Mozilla Common Voice (Bengali Subset)** | Pronunciation & ESL / Bangla-English speech-rate metadata alignment | **CC0 1.0 Public Domain** | Referenced in Data Lineage (`/data`). |
+| **UCI ML Repository (Student Performance)** | Feature schema (`studytime`, `failures`, `absences`, `latency`, `accuracy`) for struggle indicators | **CC BY 4.0** | Disclosed as weighted diagnostic heuristic in `/data` and student progress insights. |
+| **ArXiv API** | Open scientific abstracts metadata for higher-level enrichment | **ArXiv Open Access Metadata API** | Source citation link preserved when surfaced. |

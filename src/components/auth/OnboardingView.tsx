@@ -2,8 +2,8 @@
 
 import React, { useState, Suspense } from "react";
 import dynamic from "next/dynamic";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useAuth, UserRole } from "@/lib/auth-context";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { CHARACTERS_3D, getCharacterById } from "@/lib/characters";
 import { NCTB_CLASSES } from "@/lib/curriculum-data";
@@ -23,41 +23,78 @@ const LazyCharacterStage = dynamic(
   { ssr: false, loading: () => <Skeleton className="h-[240px] w-full rounded-xl" /> }
 );
 
+const BANNED_HANDLE_WORDS = ["admin", "moderator", "fuck", "shit", "porn", "sex", "bitch", "system"];
+
 function OnboardingInner() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { user, loginAsCustom, updateUser } = useAuth();
   const { language, setLanguage } = useLanguage();
   const { toast } = useToast();
-
-  const role: UserRole =
-    user?.role || (searchParams.get("role") === "teacher" ? "teacher" : "student");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [username, setUsername] = useState(user?.username || "");
   const [institution, setInstitution] = useState(
-    user?.institution === "Self-Learner" ? "" : user?.institution || ""
+    user?.institution === "স্ব-শিক্ষার্থী" ? "" : user?.institution || ""
   );
-  const [academicLevel, setAcademicLevel] = useState("Class 10 (SSC Candidate)");
+  const [academicLevel, setAcademicLevel] = useState("Class 9 (SSC)");
   const [curriculumType, setCurriculumType] = useState("NCTB Bangla Version");
-  const [subjectsTaught, setSubjectsTaught] = useState("Physics, Higher Math");
   const [starterId, setStarterId] = useState("aria-vanguard");
   const [error, setError] = useState<string | null>(null);
 
-  const starterOptions = CHARACTERS_3D;
   const selectedHero = getCharacterById(starterId);
 
   const handleNextStep2 = () => {
     setError(null);
     if (!fullName.trim()) {
-      setError(language === "bn" ? "পূর্ণ নাম লিখুন।" : "Please enter your full name.");
+      setError(language === "bn" ? "তোমার নাম লিখো।" : "Please enter your name.");
       return;
     }
-    if (role === "student" && !username.trim()) {
-      setError(language === "bn" ? "ইউজারনেম লিখুন।" : "Please choose a @username handle.");
+    const cleanHandle = username.trim().replace(/^@/, "").toLowerCase();
+    if (cleanHandle.length < 3) {
+      setError(
+        language === "bn"
+          ? "কমপক্ষে ৩ অক্ষরের একটি ইউজারনেম দাও।"
+          : "Choose a unique username of at least 3 characters."
+      );
       return;
     }
+    if (!/^[a-z0-9_]+$/i.test(cleanHandle)) {
+      setError(
+        language === "bn"
+          ? "ইউজারনেমে কেবল ইংরেজি অক্ষর, সংখ্যা ও _ ব্যবহার করো।"
+          : "Use only letters, numbers, and underscores in your username."
+      );
+      return;
+    }
+    if (BANNED_HANDLE_WORDS.some((w) => cleanHandle.includes(w))) {
+      setError(
+        language === "bn"
+          ? "এই ইউজারনেমটি গ্রহণযোগ্য নয়, অন্য নাম চেষ্টা করো।"
+          : "This username is reserved or moderated. Please pick another."
+      );
+      return;
+    }
+
+    // Check uniqueness across local accounts
+    try {
+      const storeRaw = localStorage.getItem("l2s_registered_accounts");
+      if (storeRaw) {
+        const accounts = JSON.parse(storeRaw) as Record<string, { profile?: { username?: string; email?: string } }>;
+        const taken = Object.values(accounts).some(
+          (acc) => acc.profile?.username === cleanHandle && acc.profile?.email !== user?.email
+        );
+        if (taken) {
+          setError(
+            language === "bn"
+              ? "এই ইউজারনেমটি আগে থেকেই ব্যবহৃত হচ্ছে।"
+              : "This username is already taken."
+          );
+          return;
+        }
+      }
+    } catch {}
+
     setStep(3);
   };
 
@@ -66,13 +103,11 @@ function OnboardingInner() {
       username.trim().replace(/^@/, "").replace(/[^a-z0-9_]/gi, "_").toLowerCase() || "scholar";
 
     const payload = {
-      role,
-      fullName: fullName.trim() || "Scholar",
+      role: "student" as const,
+      fullName: fullName.trim() || "শিক্ষার্থী",
       username: cleanHandle,
-      institution:
-        institution.trim() ||
-        (role === "teacher" ? "Partner School" : "Dhaka Residential Model College"),
-      academicLevel: role === "teacher" ? subjectsTaught : academicLevel,
+      institution: institution.trim() || "স্ব-শিক্ষার্থী",
+      academicLevel,
       curriculumType,
       equippedCharacterId: starterId,
       unlockedCharacterIds: Array.from(new Set(["aria-vanguard", starterId])),
@@ -87,13 +122,13 @@ function OnboardingInner() {
     }
 
     toast({
-      title: language === "bn" ? "প্রোফাইল প্রস্তুত" : "Setup complete",
+      title: language === "bn" ? "প্রোফাইল প্রস্তুত!" : "Setup complete",
       description:
-        language === "bn" ? "ড্যাশবোর্ডে প্রবেশ করছেন।" : "Welcome to your workspace.",
+        language === "bn" ? "ড্যাশবোর্ডে নিয়ে যাওয়া হচ্ছে।" : "Welcome to your dashboard.",
       variant: "success",
     });
 
-    router.push(role === "teacher" ? "/teacher" : "/app");
+    router.push("/app");
   };
 
   return (
@@ -101,9 +136,7 @@ function OnboardingInner() {
       <CardContent className="p-6 sm:p-8 space-y-6">
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>
-              {language === "bn" ? `ধাপ ${step} / ৩` : `Step ${step} of 3`}
-            </span>
+            <span>{language === "bn" ? `ধাপ ${step} / ৩` : `Step ${step} of 3`}</span>
             <span className="font-mono">{Math.round((step / 3) * 100)}%</span>
           </div>
           <Progress value={(step / 3) * 100} />
@@ -114,19 +147,19 @@ function OnboardingInner() {
           <div className="space-y-5">
             <div className="space-y-1">
               <h1 className="type-h1 text-foreground">
-                {language === "bn" ? "আপনার পছন্দের ভাষা বেছে নিন" : "Choose your language"}
+                {language === "bn" ? "তোমার পছন্দের ভাষা বেছে নাও" : "Choose your language"}
               </h1>
               <p className="text-sm text-muted-foreground">
                 {language === "bn"
-                  ? "পরবর্তীতে যেকোনো সময় ভাষা পরিবর্তন করতে পারবেন।"
-                  : "You can switch between English and Bangla at any time."}
+                  ? "যেকোনো সময় উপরের বার থেকে বাংলা বা ইংরেজি বদলানো যাবে।"
+                  : "You can switch between Bangla and English anytime from the top bar."}
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
-                { code: "en" as const, title: "English", sub: "English UI & Curriculum" },
-                { code: "bn" as const, title: "বাংলা", sub: "বাংলা ইউআই ও পাঠ্যক্রম" },
+                { code: "bn" as const, title: "বাংলা", sub: "সহজ বাংলা ইউআই ও গাইড" },
+                { code: "en" as const, title: "English", sub: "English UI & Content" },
               ].map((opt) => (
                 <button
                   key={opt.code}
@@ -154,43 +187,42 @@ function OnboardingInner() {
           </div>
         )}
 
-        {/* STEP 2: GRADE / PROFILE */}
+        {/* STEP 2: CLASS 1-12 OR OTHERS + UNIQUE MODERATED USERNAME */}
         {step === 2 && (
           <div className="space-y-4">
             <div className="space-y-1">
               <h1 className="type-h1 text-foreground">
-                {role === "teacher"
-                  ? language === "bn"
-                    ? "শিক্ষক প্রোফাইল তথ্য"
-                    : "Instructor details"
-                  : language === "bn"
-                  ? "শ্রেণি ও প্রোফাইল তথ্য"
-                  : "Profile & grade level"}
+                {language === "bn" ? "শ্রেণি ও প্রোফাইল তথ্য" : "Class & profile details"}
               </h1>
               <p className="text-sm text-muted-foreground">
                 {language === "bn"
-                  ? "আপনার ড্যাশবোর্ড সাজাতে এই তথ্যগুলো ব্যবহৃত হবে।"
-                  : "Personalizes your curriculum chapters and missions."}
+                  ? "তুমি যে শ্রেণি বাছাই করবে, ড্যাশবোর্ডে শুধু সেই শ্রেণির বিষয় দেখাবে।"
+                  : "Your dashboard will display only the subjects and chapters for this level."}
               </p>
             </div>
 
             <FormField
               id="onb-name"
-              label={language === "bn" ? "পূর্ণ নাম" : "Full Name"}
+              label={language === "bn" ? "পূর্ণ নাম (প্রাইভেট)" : "Full Name (Private)"}
               required
             >
               <Input
                 id="onb-name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder={role === "teacher" ? "Master Rafiqul Islam" : "Rafiul Islam"}
+                placeholder={language === "bn" ? "রাফিউল ইসলাম" : "Rafiul Islam"}
               />
             </FormField>
 
             <FormField
               id="onb-handle"
-              label={language === "bn" ? "ইউজারনেম" : "Handle (@username)"}
-              required={role === "student"}
+              label={language === "bn" ? "ইউজারনেম (@username)" : "Unique Username (@handle)"}
+              hint={
+                language === "bn"
+                  ? "বন্ধুদের আমন্ত্রণ ও লিডারবোর্ডে শুধু এই নাম দেখাবে"
+                  : "Only this handle is visible publicly to friends and leaderboards"
+              }
+              required
             >
               <Input
                 id="onb-handle"
@@ -200,9 +232,49 @@ function OnboardingInner() {
               />
             </FormField>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                id="onb-class"
+                label={language === "bn" ? "শ্রেণি (১-১২ বা অন্যান্য)" : "Level (Class 1-12 or Others)"}
+              >
+                <Select
+                  id="onb-class"
+                  value={academicLevel}
+                  onChange={(e) => setAcademicLevel(e.target.value)}
+                >
+                  {NCTB_CLASSES.map((c) => (
+                    <option key={c.classNumber} value={c.nameEn}>
+                      {language === "bn" ? c.nameBn : c.nameEn}
+                    </option>
+                  ))}
+                  <option value="Others">
+                    {language === "bn" ? "অন্যান্য (নিজস্ব পিডিএফ আপলোড)" : "Others (Custom PDF/Photo Upload)"}
+                  </option>
+                </Select>
+              </FormField>
+
+              <FormField
+                id="onb-curr"
+                label={language === "bn" ? "মাধ্যম" : "Curriculum Version"}
+              >
+                <Select
+                  id="onb-curr"
+                  value={curriculumType}
+                  onChange={(e) => setCurriculumType(e.target.value)}
+                >
+                  <option value="NCTB Bangla Version">
+                    {language === "bn" ? "বাংলা ভার্সন (NCTB)" : "Bangla Version (NCTB)"}
+                  </option>
+                  <option value="NCTB English Version">
+                    {language === "bn" ? "ইংরেজি ভার্সন (NCTB)" : "English Version (NCTB)"}
+                  </option>
+                </Select>
+              </FormField>
+            </div>
+
             <FormField
               id="onb-inst"
-              label={language === "bn" ? "শিক্ষাপ্রতিষ্ঠান" : "School / Institution"}
+              label={language === "bn" ? "বিদ্যালয় (ঐচ্ছিক)" : "School (Optional)"}
             >
               <Input
                 id="onb-inst"
@@ -211,55 +283,6 @@ function OnboardingInner() {
                 placeholder="Dhaka Residential Model College"
               />
             </FormField>
-
-            {role === "student" ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormField
-                  id="onb-class"
-                  label={language === "bn" ? "শ্রেণি" : "Grade / Class"}
-                >
-                  <Select
-                    id="onb-class"
-                    value={academicLevel}
-                    onChange={(e) => setAcademicLevel(e.target.value)}
-                  >
-                    {NCTB_CLASSES.map((c) => (
-                      <option key={c.classNumber} value={c.nameEn}>
-                        {language === "bn" ? c.nameBn : c.nameEn}
-                      </option>
-                    ))}
-                  </Select>
-                </FormField>
-
-                <FormField
-                  id="onb-curr"
-                  label={language === "bn" ? "মাধ্যম" : "Curriculum"}
-                >
-                  <Select
-                    id="onb-curr"
-                    value={curriculumType}
-                    onChange={(e) => setCurriculumType(e.target.value)}
-                  >
-                    <option value="NCTB Bangla Version">NCTB Bangla Version</option>
-                    <option value="NCTB English Version">NCTB English Version</option>
-                    <option value="Cambridge / Edexcel">Cambridge / Edexcel</option>
-                    <option value="Higher Education / Self-Learner">Higher Ed / Self-Learner</option>
-                  </Select>
-                </FormField>
-              </div>
-            ) : (
-              <FormField
-                id="onb-subjects"
-                label={language === "bn" ? "পাঠদানের বিষয়" : "Subjects Taught"}
-              >
-                <Input
-                  id="onb-subjects"
-                  value={subjectsTaught}
-                  onChange={(e) => setSubjectsTaught(e.target.value)}
-                  placeholder="Physics, Higher Math"
-                />
-              </FormField>
-            )}
 
             {error && <p className="text-xs font-medium text-destructive">{error}</p>}
 
@@ -281,12 +304,12 @@ function OnboardingInner() {
           <div className="space-y-4">
             <div className="space-y-1">
               <h1 className="type-h1 text-foreground">
-                {language === "bn" ? "স্টার্টার ৩ডি ক্যারেক্টার বাছাই করুন" : "Pick your starter character"}
+                {language === "bn" ? "তোমার ৩ডি ক্যারেক্টার বেছে নাও" : "Pick your starter character"}
               </h1>
               <p className="text-sm text-muted-foreground">
                 {language === "bn"
-                  ? "পরে ম্যাচ জিতে আরও ক্যারেক্টার আনলক করতে পারবেন।"
-                  : "Preview your companion now and unlock more later with match coins."}
+                  ? "পরে অধ্যায় জিতে কয়েন দিয়ে নতুন পোশাক ও ক্যারেক্টার নিতে পারবে।"
+                  : "Unlock outfits and new characters later with earned coins."}
               </p>
             </div>
 
@@ -295,7 +318,7 @@ function OnboardingInner() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {starterOptions.map((c) => (
+              {CHARACTERS_3D.map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -309,9 +332,7 @@ function OnboardingInner() {
                   <div className="text-xs font-semibold text-foreground">
                     {language === "bn" ? c.nameBn : c.nameEn}
                   </div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">
-                    {c.rarity}
-                  </div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">{c.rarity}</div>
                 </button>
               ))}
             </div>
@@ -324,7 +345,7 @@ function OnboardingInner() {
               <Button type="button" onClick={handleFinish} className="flex-1 gap-2">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>
-                  {language === "bn" ? "ড্যাশবোর্ডে প্রবেশ করুন" : "Enter dashboard"}
+                  {language === "bn" ? "ড্যাশবোর্ডে প্রবেশ করো" : "Enter dashboard"}
                 </span>
               </Button>
             </div>
@@ -339,7 +360,7 @@ export function OnboardingView() {
   return (
     <PublicLayout>
       <div className="mx-auto flex max-w-3xl items-center justify-center px-4 py-12 sm:py-16">
-        <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading setup...</div>}>
+        <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">লোড হচ্ছে...</div>}>
           <OnboardingInner />
         </Suspense>
       </div>

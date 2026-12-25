@@ -4,107 +4,128 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/lib/language-context";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, GUEST_MERGED_NOTICE_KEY } from "@/lib/auth-context";
 import { getCharacterById } from "@/lib/characters";
-import {
-  NCTB_CLASSES,
-  WEAK_SPOTS_TANVIR,
-  getSubjectsForClass,
-} from "@/lib/curriculum-data";
+import { NCTB_CLASSES, getSubjectsForClass } from "@/lib/curriculum-data";
+import { TOPIC_GRAPH } from "@/lib/rag-pipeline";
+import { loadLearnerMemory } from "@/lib/learner-memory";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { BanglaVoiceTour } from "@/components/shared/BanglaVoiceTour";
 import { useToast } from "@/components/shared/ToastProvider";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import {
-  Play,
-  Coins,
-  Zap,
+  Sparkles,
   CheckSquare,
   Square,
   Target,
-  Megaphone,
-  History,
+  TrendingUp,
+  Gamepad2,
   Upload,
   ArrowRight,
   BookOpen,
+  Settings2,
 } from "lucide-react";
 
-interface TeacherAssignmentNotice {
-  id: string;
-  chapterLabel: string;
-  batchLabel: string;
-  dueDate: string;
+function parseClassNumber(academicLevel?: string): number {
+  if (!academicLevel) return 9;
+  if (academicLevel.toLowerCase().includes("other") || academicLevel.includes("অন্যান্য")) {
+    return 99;
+  }
+  const m = academicLevel.match(/\d+/);
+  const num = m ? Number(m[0]) : 9;
+  return num >= 1 && num <= 12 ? num : 9;
 }
 
 export function StudentDashboardView() {
   const { language, t } = useLanguage();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
 
-  const [activeClassNum, setActiveClassNum] = useState<number>(10);
-  const [roomCodeInput, setRoomCodeInput] = useState("");
+  const userClassNum = parseClassNumber(user?.academicLevel);
   const [completedTasks, setCompletedTasks] = useState<Record<string, boolean>>({});
-  const [announcements, setAnnouncements] = useState<TeacherAssignmentNotice[]>([]);
+  const [showClassDialog, setShowClassDialog] = useState(false);
+  const [pendingClassName, setPendingClassName] = useState(user?.academicLevel || "Class 9 (Secondary)");
+
+  const [memory] = useState(() =>
+    loadLearnerMemory(user?.id === "tanvir-09-uuid", {
+      learnerId: user?.id || "learner",
+      handle: user?.username || "learner",
+      grade: user?.academicLevel || "Class 9",
+      language,
+    })
+  );
 
   useEffect(() => {
     try {
       const savedTasks = localStorage.getItem("l2s_today_tasks");
       if (savedTasks) setCompletedTasks(JSON.parse(savedTasks));
-      const savedAssign = localStorage.getItem("l2s_teacher_missions");
-      if (savedAssign) setAnnouncements(JSON.parse(savedAssign));
+
+      const mergedCoins = localStorage.getItem(GUEST_MERGED_NOTICE_KEY);
+      if (mergedCoins) {
+        localStorage.removeItem(GUEST_MERGED_NOTICE_KEY);
+        toast({
+          title: language === "bn" ? "গেস্ট অগ্রগতি যুক্ত হয়েছে!" : "Guest progress saved!",
+          description:
+            language === "bn"
+              ? `আগে খেলা গেমের ${mergedCoins} কয়েন ও পয়েন্ট তোমার অ্যাকাউন্টে যোগ হয়েছে।`
+              : `${mergedCoins} earned coins from your guest run were merged into your account.`,
+          variant: "success",
+        });
+      }
     } catch {}
-  }, []);
+  }, [language, toast]);
 
   const equippedChar = getCharacterById(user?.equippedCharacterId);
-  const subjects = getSubjectsForClass(activeClassNum);
-  const nextTopic = WEAK_SPOTS_TANVIR[0];
+  const subjects = getSubjectsForClass(userClassNum);
+
+  const topicEntries = Object.values(memory.topicStates);
+  const weakestTopicState = [...topicEntries].sort((a, b) => a.masteryPct - b.masteryPct)[0];
+  const recommendedTopic =
+    TOPIC_GRAPH.find((tNode) => tNode.topicId === weakestTopicState?.topicId) || TOPIC_GRAPH[0];
+
+  const avgMastery = Math.round(
+    topicEntries.reduce((s, item) => s + item.masteryPct, 0) / Math.max(1, topicEntries.length)
+  );
+
+  const kinState = memory.topicStates["phy-kinematics"];
+  const prePct = kinState?.preScorePct ?? null;
+  const postPct = kinState?.postScorePct ?? null;
+  const improvedPct = prePct !== null && postPct !== null ? postPct - prePct : null;
 
   const todayTasks = [
     {
-      id: "task-phy",
-      labelEn: "Clear Motion & Kinematics (Ch 2)",
-      labelBn: "গতি ও গতিবিদ্যা (অধ্যায় ২) সম্পন্ন করুন",
-      href: "/app/escape/phy-c10-ch02",
+      id: "task-ch1",
+      labelBn: "ক্লাস ৯ পদার্থবিজ্ঞান: অধ্যায় ১ (পরিমাপ) এস্কেপ খেলো",
+      labelEn: "Clear Class 9 Physics Chapter 1 (Measurement)",
+      href: "/app/escape/phy-c9-ch01",
     },
     {
       id: "task-tutor",
-      labelEn: "Complete 1 Bloom RAG Tutor check",
-      labelBn: "এআই টিউটরে ১টি ব্লুম যাচাই শেষ করুন",
+      labelBn: "সহজ গাইডে নিজের প্রস্তুতি যাচাই করো",
+      labelEn: "Run quick check in Study Guide",
       href: "/app/tutor",
     },
     {
       id: "task-khata",
-      labelEn: "Submit 1 handwritten khata proof",
-      labelBn: "খাতার ১টি হাতে লেখা সমাধান জমা দিন",
+      labelBn: "খাতায় অঙ্ক লিখে ১টি ছবি যাচাই করাও",
+      labelEn: "Check 1 handwritten notebook solution",
       href: "/app/practice",
-    },
-  ];
-
-  const recentMatches = [
-    {
-      id: "m1",
-      chapterEn: "Motion & Kinematics",
-      chapterBn: "গতি ও গতিবিদ্যা",
-      mode: "Solo Arena",
-      xp: "+350 XP",
-      statusEn: "Cleared",
-      statusBn: "সম্পন্ন",
-    },
-    {
-      id: "m2",
-      chapterEn: "Chemical Bonds",
-      chapterBn: "রাসায়নিক বন্ধন",
-      mode: "Squad #581203",
-      xp: "+380 XP",
-      statusEn: "Cleared",
-      statusBn: "সম্পন্ন",
     },
   ];
 
@@ -114,90 +135,100 @@ export function StudentDashboardView() {
     localStorage.setItem("l2s_today_tasks", JSON.stringify(next));
   };
 
-  const handleJoinRoom = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (roomCodeInput.trim().length < 4) {
-      toast({
-        title: language === "bn" ? "সঠিক কোড দিন" : "Enter a valid room code",
-        description:
-          language === "bn" ? "কমপক্ষে ৪ সংখ্যার রুম কোড প্রয়োজন।" : "Enter at least 4 characters.",
-        variant: "error",
-      });
-      return;
-    }
-    router.push(`/app/multiplayer?code=${roomCodeInput.trim()}`);
-  };
-
   const handleUploadNotes = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     toast({
-      title: language === "bn" ? "মিশন তৈরি হচ্ছে" : "Building custom mission",
+      title: language === "bn" ? "আপলোড থেকে গেম তৈরি হচ্ছে..." : "Building game from your file...",
       description: file.name,
       variant: "success",
     });
-    router.push(`/app/escape/phy-c10-ch02?custom=true&source=${encodeURIComponent(file.name)}`);
+    router.push(`/app/escape/phy-c9-ch01?custom=true&source=${encodeURIComponent(file.name)}`);
   };
 
-  const levelNumber = Math.max(1, Math.floor((user?.xpPoints || 0) / 350) + 1);
+  const handleConfirmClassChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateUser({ academicLevel: pendingClassName });
+    setShowClassDialog(false);
+    toast({
+      title: language === "bn" ? "শ্রেণি পরিবর্তন সম্পন্ন" : "Class updated",
+      description: pendingClassName,
+      variant: "success",
+    });
+  };
 
   return (
     <AppShell allowedRoles={["student"]} breadcrumbs={[{ label: t("sidebar.dashboard") }]}>
+      <BanglaVoiceTour username={user?.username} />
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
-        {/* Main Action Hero Banner */}
+        {/* Main Action Banner */}
         <PageHeader
-          badge={user?.academicLevel || "Class 10"}
-          title={`${t("dash.welcome")}, ${user?.fullName || "Scholar"}`}
+          badge={user?.academicLevel || (language === "bn" ? "৯ম শ্রেণি" : "Class 9")}
+          title={
+            language === "bn"
+              ? `স্বাগতম, @${user?.username || "learner"}`
+              : `Welcome back, @${user?.username || "learner"}`
+          }
           description={
             language === "bn"
-              ? `সক্রিয় ক্যারেক্টার: ${equippedChar.nameBn} (${user?.rankTier})`
-              : `Equipped character: ${equippedChar.nameEn} (${user?.rankTier})`
+              ? `সঙ্গী ক্যারেক্টার: ${equippedChar.nameBn} | যেকোনো অধ্যায়ের ৩ডি এস্কেপ শুরু করো`
+              : `Companion: ${equippedChar.nameEn} | Jump right back into your chapter escape games.`
           }
           actions={
-            <>
-              <Button asChild variant="outline">
-                <Link href="/app/arena">
-                  {language === "bn" ? "সব অ্যারেনা" : "Browse arenas"}
-                </Link>
+            <div data-tour-id="tour-hero-continue" className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowClassDialog(true)}
+                className="gap-1.5"
+              >
+                <Settings2 className="h-4 w-4 text-primary" />
+                <span>{language === "bn" ? "শ্রেণি বদল" : "Change class"}</span>
               </Button>
               <Button asChild size="lg" className="gap-2">
-                <Link href="/app/escape/phy-c10-ch02">
-                  <Play className="h-4 w-4" />
-                  <span>{language === "bn" ? "খেলা চালিয়ে যান" : "Continue playing"}</span>
+                <Link href={subjects.length > 0 ? `/app/escape/${subjects[0].chapters[0].id}` : "/app/tutor"}>
+                  <Gamepad2 className="h-4 w-4" />
+                  <span>
+                    {language === "bn" ? "খেলা চালিয়ে যাও" : "Continue playing"}
+                  </span>
                 </Link>
               </Button>
-            </>
+            </div>
           }
         />
 
-        {/* FOCUSED 6 ABOVE-THE-FOLD WIDGETS */}
+        {/* FOCUSED 6 WIDGETS */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {/* 1. Coin Balance */}
+          {/* 1. Companion & Coins */}
           <StatCard
-            label={t("ui.coins")}
+            label={language === "bn" ? "অর্জিত কয়েন (পোশাক ও ক্যারেক্টার)" : "Earned Coins"}
             value={(user?.goldCoins ?? 0).toLocaleString()}
-            hint={language === "bn" ? "ক্যারেক্টার আনলকে ব্যবহার করুন" : "Redeemable in Character Vault"}
-            icon={<Coins className="h-4 w-4 text-amber-500" />}
+            hint={
+              language === "bn"
+                ? "গেম খেলে আয় করো, ড্রেসিং রুমে ব্যবহার করো"
+                : "Earned through play, spent only on outfits"
+            }
+            icon={<Sparkles className="h-4 w-4 text-primary" />}
             accent
           />
 
-          {/* 2. Level / XP */}
+          {/* 2. Syllabus Progress */}
           <Card>
             <CardContent className="p-4 sm:p-5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">
-                    {language === "bn" ? "লেভেল ও এক্সপি" : "Level & XP"}
+                    {language === "bn" ? "অধ্যায় দক্ষতা" : "Topic Mastery"}
                   </p>
-                  <p className="text-xl sm:text-2xl font-bold text-foreground">
-                    Lv.{levelNumber} &middot; {(user?.xpPoints ?? 0).toLocaleString()} XP
+                  <p className="text-xl sm:text-2xl font-bold text-foreground font-mono">
+                    {avgMastery}%
                   </p>
                 </div>
                 <div className="rounded-lg border border-border bg-muted/50 p-2 text-primary">
-                  <Zap className="h-4 w-4" />
+                  <TrendingUp className="h-4 w-4" />
                 </div>
               </div>
-              <Progress value={user?.syllabusMasteryPercentage ?? 0} className="h-2" />
+              <Progress value={avgMastery} className="h-2" />
             </CardContent>
           </Card>
 
@@ -207,27 +238,27 @@ export function StudentDashboardView() {
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Target className="h-3.5 w-3.5 text-primary" />
-                  <span>{language === "bn" ? "পরবর্তী প্রস্তাবিত অধ্যায়" : "Recommended next topic"}</span>
+                  <span>{language === "bn" ? "এখন যেটি পড়বে" : "Recommended next"}</span>
                 </span>
-                <Badge variant="outline">{nextTopic.accuracy}%</Badge>
+                <Badge variant="outline">{weakestTopicState?.masteryPct ?? 40}%</Badge>
               </div>
               <div className="text-sm font-semibold text-foreground truncate">
-                {language === "bn" ? nextTopic.chapterBn : nextTopic.chapter}
+                {language === "bn" ? recommendedTopic.titleBn : recommendedTopic.titleEn}
               </div>
               <Button asChild size="sm" variant="secondary" className="w-fit gap-1.5">
-                <Link href={nextTopic.actionLink}>
-                  <span>{language === "bn" ? "শুরু করুন" : "Start drill"}</span>
+                <Link href="/app/tutor">
+                  <span>{language === "bn" ? "অনুশীলন শুরু" : "Practice now"}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </Button>
             </CardContent>
           </Card>
 
-          {/* 4. Today's Tasks */}
-          <Card>
+          {/* 4. Today's Daily Missions */}
+          <Card data-tour-id="tour-missions">
             <CardHeader className="pb-2 pt-4 px-5">
               <CardTitle className="text-sm font-semibold">
-                {language === "bn" ? "আজকের কাজ" : "Today's tasks"}
+                {language === "bn" ? "আজকের ৩টি সহজ কাজ" : "Today's 3 missions"}
               </CardTitle>
             </CardHeader>
             <CardContent className="px-5 pb-4 space-y-2">
@@ -248,12 +279,16 @@ export function StudentDashboardView() {
                       ) : (
                         <Square className="h-4 w-4 text-muted-foreground shrink-0" />
                       )}
-                      <span className={done ? "line-through text-muted-foreground truncate" : "text-foreground truncate"}>
+                      <span
+                        className={
+                          done ? "line-through text-muted-foreground truncate" : "text-foreground truncate"
+                        }
+                      >
                         {language === "bn" ? task.labelBn : task.labelEn}
                       </span>
                     </button>
                     <Link href={task.href} className="text-primary font-medium shrink-0 hover:underline">
-                      {language === "bn" ? "যান" : "Go"}
+                      {language === "bn" ? "যাও" : "Go"}
                     </Link>
                   </div>
                 );
@@ -261,201 +296,224 @@ export function StudentDashboardView() {
             </CardContent>
           </Card>
 
-          {/* 5. Recent Matches */}
+          {/* 5. Measured Real Improvement */}
           <Card>
             <CardHeader className="pb-2 pt-4 px-5 flex flex-row items-center justify-between">
-              <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-                <History className="h-4 w-4 text-primary" />
-                <span>{language === "bn" ? "সাম্প্রতিক ম্যাচ" : "Recent matches"}</span>
+              <CardTitle className="text-sm font-semibold">
+                {language === "bn" ? "তোমার স্কোর উন্নতি" : "Your Score Improvement"}
               </CardTitle>
               <Link href="/app/progress" className="text-xs text-primary hover:underline">
-                {language === "bn" ? "সব দেখুন" : "View all"}
+                {language === "bn" ? "বিস্তারিত" : "Details"}
               </Link>
             </CardHeader>
-            <CardContent className="px-5 pb-4 space-y-2">
-              {recentMatches.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 px-2.5 py-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-foreground truncate">
-                      {language === "bn" ? m.chapterBn : m.chapterEn}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">{m.mode}</div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono font-semibold text-primary">{m.xp}</div>
-                    <div className="text-[10px] text-muted-foreground">
-                      {language === "bn" ? m.statusBn : m.statusEn}
-                    </div>
+            <CardContent className="px-5 pb-4 space-y-2 text-xs">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-border bg-muted/30 p-2">
+                  <div className="text-muted-foreground">{language === "bn" ? "শুরু" : "Start"}</div>
+                  <div className="font-mono font-semibold text-sm">{prePct ?? "--"}%</div>
+                </div>
+                <div className="rounded-lg border border-border bg-muted/30 p-2">
+                  <div className="text-muted-foreground">{language === "bn" ? "শেষ" : "End"}</div>
+                  <div className="font-mono font-semibold text-sm">{postPct ?? "--"}%</div>
+                </div>
+                <div className="rounded-lg border border-primary/30 bg-primary/10 p-2">
+                  <div className="text-muted-foreground">{language === "bn" ? "উন্নতি" : "Up by"}</div>
+                  <div className="font-mono font-semibold text-sm text-primary">
+                    {improvedPct !== null ? `+${improvedPct}%` : "--"}
                   </div>
                 </div>
-              ))}
+              </div>
+              <p className="text-muted-foreground">
+                {improvedPct !== null
+                  ? language === "bn"
+                    ? `তুমি ${improvedPct}% এগিয়েছো!`
+                    : `You improved by ${improvedPct}%!`
+                  : language === "bn"
+                  ? "সহজ গাইডে শুরুর ও শেষ যাচাই দিলে উন্নতি দেখতে পাবে।"
+                  : "Finish a warm-up & final check in Study Guide to track real improvement."}
+              </p>
             </CardContent>
           </Card>
 
-          {/* 6. Teacher Announcements */}
-          <Card>
+          {/* 6. My Uploads & Custom Game Builder */}
+          <Card data-tour-id="tour-chatbot">
             <CardHeader className="pb-2 pt-4 px-5">
               <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-                <Megaphone className="h-4 w-4 text-primary" />
-                <span>{language === "bn" ? "শিক্ষকের ঘোষণা" : "Teacher announcements"}</span>
+                <Upload className="h-4 w-4 text-primary" />
+                <span>{language === "bn" ? "আমার আপলোড ও নতুন গেম" : "My Uploads & New Game"}</span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="px-5 pb-4 space-y-2 text-xs">
-              {announcements.length > 0 ? (
-                announcements.slice(0, 2).map((a) => (
-                  <div key={a.id} className="rounded-lg border border-primary/30 bg-primary/5 p-2.5 space-y-1">
-                    <div className="font-semibold text-foreground">{a.chapterLabel}</div>
-                    <div className="text-muted-foreground">
-                      {a.batchLabel} &middot; Due {a.dueDate}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="rounded-lg border border-border/70 p-3 space-y-1">
-                  <div className="font-semibold text-foreground">
-                    {language === "bn"
-                      ? "পদার্থবিজ্ঞান অধ্যায় ২ (এসএসসি ব্যাচ)"
-                      : "Physics Ch 2 Mission Assigned"}
-                  </div>
-                  <p className="text-muted-foreground">
-                    {language === "bn"
-                      ? "মাস্টার রফিকুল ইসলাম: খাতার প্রমাণসহ এস্কেপ মিশন সম্পন্ন করুন।"
-                      : "Master Rafiqul Islam: Complete all 4 chambers with notebook proof."}
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Upload Notes + Join Room Quick Row */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
-            <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-base font-semibold text-foreground">{t("dash.upload_title")}</h2>
-                <p className="text-xs text-muted-foreground">{t("dash.upload_desc")}</p>
-              </div>
-              <label className="shrink-0 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-primary/50 bg-primary/10 px-4 py-2.5 text-xs font-semibold text-primary hover:bg-primary/15 transition-colors">
-                <Upload className="h-4 w-4" />
-                <span>{language === "bn" ? "ফাইল বাছাই করুন" : "Choose PDF / Photo"}</span>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={handleUploadNotes}
-                  className="hidden"
-                />
-              </label>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-base font-semibold text-foreground">
-                  {language === "bn" ? "মাল্টিপ্লেয়ার রুমে যোগ দিন" : "Join multiplayer squad"}
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  {language === "bn" ? "৬-সংখ্যার রুম কোড দিয়ে রেসে অংশ নিন।" : "Enter a 6-digit code to play with friends."}
-                </p>
-              </div>
-              <form onSubmit={handleJoinRoom} className="flex items-center gap-2 shrink-0">
-                <Input
-                  value={roomCodeInput}
-                  onChange={(e) => setRoomCodeInput(e.target.value)}
-                  placeholder="924810"
-                  className="w-32 font-mono text-xs"
-                />
-                <Button type="submit" size="sm">
-                  {language === "bn" ? "যোগ দিন" : "Join"}
+            <CardContent className="px-5 pb-4 space-y-3 text-xs">
+              <p className="text-muted-foreground">
+                {language === "bn"
+                  ? "নিজস্ব পিডিএফ বা বইয়ের পাতার ছবি আপলোড করে নতুন ৩ডি এস্কেপ গেম বানাও।"
+                  : "Upload a PDF or textbook photo to generate your own custom 3D escape game."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm">
+                  <Link href="/app/my-games">
+                    <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                    <span>{language === "bn" ? "গেম তৈরি করো" : "Create a Game"}</span>
+                  </Link>
                 </Button>
-              </form>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-primary/50 bg-primary/10 px-3 py-1.5 font-semibold text-primary hover:bg-primary/15 transition-colors">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{language === "bn" ? "দ্রুত পিডিএফ" : "Quick Upload"}</span>
+                  <input type="file" accept="image/*,.pdf" onChange={handleUploadNotes} className="hidden" />
+                </label>
+              </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Working Class 1-12 Curriculum Explorer */}
-        <section className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Strict Class-Filtered Curriculum Explorer (No Cross-Class Noise, Honest Empty State) */}
+        <section data-tour-id="tour-syllabus" className="space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="type-h2 text-foreground flex items-center gap-2">
                 <BookOpen className="h-5 w-5 text-primary" />
-                <span>{t("dash.my_syllabus")}</span>
+                <span>
+                  {userClassNum === 99
+                    ? language === "bn"
+                      ? "আমার আপলোড ও আমার গেম (অন্যান্য)"
+                      : "My Uploads & My Games (Others)"
+                    : language === "bn"
+                    ? `তোমার শ্রেণির বিষয়সমূহ (${user?.academicLevel || "৯ম শ্রেণি"})`
+                    : `Your Class Subjects (${user?.academicLevel || "Class 9"})`}
+                </span>
               </h2>
               <p className="text-xs text-muted-foreground">
-                {language === "bn"
-                  ? "শ্রেণি অনুযায়ী অধ্যায় বেছে নিয়ে ৩ডি অ্যারেনায় প্রবেশ করুন।"
-                  : "Filter subjects by grade level and enter any 3D chapter mission."}
+                {userClassNum === 99
+                  ? language === "bn"
+                    ? "তোমার আপলোড করা বইয়ের পাতা ও পিডিএফ থেকে তৈরি সব গেম এখানে থাকবে।"
+                    : "Custom 3D escape games created from your own uploaded PDFs and book photos appear here."
+                  : language === "bn"
+                  ? "কেবল তোমার নির্বাচিত শ্রেণির অধ্যায়গুলো এখানে দেখাচ্ছে।"
+                  : "Showing only subjects loaded for your selected class."}
               </p>
-            </div>
-            <div className="w-full sm:w-64">
-              <Select
-                aria-label={t("dash.switch_class")}
-                value={activeClassNum}
-                onChange={(e) => setActiveClassNum(Number(e.target.value))}
-              >
-                {NCTB_CLASSES.map((c) => (
-                  <option key={c.classNumber} value={c.classNumber}>
-                    {language === "bn" ? c.nameBn : c.nameEn}
-                  </option>
-                ))}
-              </Select>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {subjects.map((subject) => (
-              <Card key={subject.id}>
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="text-base">
-                      {language === "bn" ? subject.nameBn : subject.nameEn}
-                    </CardTitle>
-                    <Badge variant="outline" className="font-mono text-[11px]">
-                      {subject.code}
-                    </Badge>
-                  </div>
-                  <CardDescription className="text-xs">
-                    {subject.chapters.length}{" "}
-                    {language === "bn" ? "টি অধ্যায়" : subject.chapters.length === 1 ? "Chapter" : "Chapters"}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2.5">
-                  {subject.chapters.map((chapter) => (
-                    <div
-                      key={chapter.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <Badge variant="secondary" className="text-[10px]">
-                            Ch {chapter.chapterNumber}
-                          </Badge>
-                          <span className="text-xs font-medium text-primary">
-                            {chapter.masteryPercent}%
-                          </span>
-                        </div>
-                        <div className="text-sm font-semibold text-foreground truncate">
-                          {language === "bn" ? chapter.titleBn : chapter.titleEn}
-                        </div>
-                      </div>
-                      <Button asChild size="sm" variant="outline" className="shrink-0 gap-1.5">
-                        <Link href={`/app/escape/${chapter.id}`}>
-                          <span>{language === "bn" ? "খেলুন" : "Play"}</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </Button>
+          {subjects.length === 0 ? (
+            <EmptyState
+              icon={<BookOpen className="h-6 w-6" />}
+              title={
+                language === "bn"
+                  ? `${user?.academicLevel || "এই শ্রেণির"} পাঠ্যবই এখনও যুক্ত করা হয়নি`
+                  : `No books loaded yet for ${user?.academicLevel || "this class"}`
+              }
+              description={
+                language === "bn"
+                  ? "এই শ্রেণির বই এখনও যুক্ত করা হয়নি। ততক্ষণ তুমি চাইলে নিজের বইয়ের পাতা বা পিডিএফ আপলোড করে খেলা শুরু করতে পারো।"
+                  : "No textbook chapters are indexed for this class yet. You can upload your own PDF or book photos right now to play, or switch to Class 9-10."
+              }
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button size="sm" onClick={() => setShowClassDialog(true)} variant="outline">
+                    {language === "bn" ? "শ্রেণি পরিবর্তন করো" : "Switch Class"}
+                  </Button>
+                  <Button asChild size="sm">
+                    <Link href="/app/tutor">
+                      {language === "bn" ? "নিজের নোট থেকে খেলো" : "Play from Own Notes"}
+                    </Link>
+                  </Button>
+                </div>
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {subjects.map((subject) => (
+                <Card key={subject.id}>
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <CardTitle className="text-base">
+                        {language === "bn" ? subject.nameBn : subject.nameEn}
+                      </CardTitle>
+                      <Badge variant="outline" className="font-mono text-[11px]">
+                        {subject.code}
+                      </Badge>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    <CardDescription className="text-xs">
+                      {subject.chapters.length}{" "}
+                      {language === "bn" ? "টি অধ্যায়" : subject.chapters.length === 1 ? "Chapter" : "Chapters"}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-2.5">
+                    {subject.chapters.map((chapter) => (
+                      <div
+                        key={chapter.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="secondary" className="text-[10px]">
+                              {language === "bn" ? `অধ্যায় ${chapter.chapterNumber}` : `Ch ${chapter.chapterNumber}`}
+                            </Badge>
+                            {chapter.editionYear && (
+                              <span className="text-[10px] font-mono text-muted-foreground">
+                                NCTB {chapter.editionYear} {chapter.bookPageRange ? `· ${chapter.bookPageRange}` : ""}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-sm font-semibold text-foreground truncate">
+                            {language === "bn" ? chapter.titleBn : chapter.titleEn}
+                          </div>
+                        </div>
+                        <Button asChild size="sm" variant="outline" className="shrink-0 gap-1.5">
+                          <Link href={`/app/escape/${chapter.id}`}>
+                            <span>{language === "bn" ? "খেলো" : "Play"}</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </section>
       </div>
+
+      {/* Confirmation Dialog for Changing Class */}
+      <Dialog open={showClassDialog} onOpenChange={setShowClassDialog}>
+        <DialogContent onClose={() => setShowClassDialog(false)}>
+          <DialogHeader>
+            <DialogTitle>
+              {language === "bn" ? "শ্রেণি পরিবর্তন নিশ্চিত করো" : "Confirm Class Change"}
+            </DialogTitle>
+            <DialogDescription>
+              {language === "bn"
+                ? "নতুন শ্রেণি নির্বাচন করলে ড্যাশবোর্ডে সেই শ্রেণির বিষয় দেখাবে।"
+                : "Selecting a different class switches your dashboard curriculum view."}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmClassChange} className="space-y-4">
+            <Select
+              aria-label="Choose new class"
+              value={pendingClassName}
+              onChange={(e) => setPendingClassName(e.target.value)}
+            >
+              {NCTB_CLASSES.map((c) => (
+                <option key={c.classNumber} value={c.nameEn}>
+                  {language === "bn" ? c.nameBn : c.nameEn}
+                </option>
+              ))}
+              <option value="Others">
+                {language === "bn" ? "অন্যান্য (নিজস্ব পিডিএফ আপলোড)" : "Others (Custom Upload)"}
+              </option>
+            </Select>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setShowClassDialog(false)}>
+                {language === "bn" ? "বাতিল" : "Cancel"}
+              </Button>
+              <Button type="submit">
+                {language === "bn" ? "নিশ্চিত করো" : "Confirm"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

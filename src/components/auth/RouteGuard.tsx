@@ -73,12 +73,7 @@ export function RouteGuard({ allowedRoles, children }: RouteGuardProps) {
 
   const hasAccess = allowedRoles.includes(user.role);
   if (!hasAccess) {
-    const ownHome =
-      user.role === "admin"
-        ? "/admin"
-        : user.role === "teacher"
-        ? "/teacher"
-        : "/app";
+    const ownHome = user.role === "admin" ? "/admin" : "/app";
 
     return (
       <PublicLayout>

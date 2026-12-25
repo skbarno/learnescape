@@ -53,7 +53,7 @@ export const CharacterLobbyViewer: React.FC<CharacterLobbyViewerProps> = ({
 
     // Framed cleanly so full character (0..1.82m) + entire circular platform stay inside view
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
-    camera.position.set(0, 1.05, 4.75);
+    camera.position.set(0, 1.05, width / height < 0.85 ? 5.45 : 4.75);
     camera.lookAt(0, 0.85, 0);
 
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -216,15 +216,21 @@ export const CharacterLobbyViewer: React.FC<CharacterLobbyViewerProps> = ({
       const w = container.clientWidth;
       const h = container.clientHeight;
       if (w <= 0 || h <= 0) return;
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.position.z = aspect < 0.85 ? 5.45 : 4.75;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
 
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(handleResize) : null;
+    resizeObserver?.observe(container);
     window.addEventListener("resize", handleResize);
 
     return () => {
       isDisposed = true;
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", handleResize);
       cancelAnimationFrame(frameId);
       if (rigRef.current) {

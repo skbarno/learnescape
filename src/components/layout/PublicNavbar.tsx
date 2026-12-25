@@ -27,21 +27,16 @@ export function PublicNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
-    { href: "/games", label: t("nav.games") },
+    { href: "/#try-it-now", label: language === "bn" ? "পরখ করো" : "Try Live" },
+    { href: "/#chapters", label: language === "bn" ? "অধ্যায়" : "Chapters" },
     { href: "/how-it-works", label: t("nav.how_it_works") },
-    { href: "/for-teachers", label: t("nav.for_teachers") },
     { href: "/docs", label: t("nav.docs") },
   ];
 
-  const dashboardHref =
-    user?.role === "admin"
-      ? "/admin"
-      : user?.role === "teacher"
-      ? "/teacher"
-      : "/app";
+  const dashboardHref = user?.role === "admin" ? "/admin" : "/app";
 
   return (
-    <header className="sticky top-0 z-sticky w-full border-b border-border/80 bg-background/85 backdrop-blur-md">
+    <header className="sticky top-0 z-sticky w-full border-b border-border/70 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         {/* Brand */}
         <Link
@@ -123,7 +118,7 @@ export function PublicNavbar() {
               <Button asChild variant="ghost" size="sm">
                 <Link href="/login">{t("nav.login")}</Link>
               </Button>
-              <Button asChild size="sm" className="gap-1.5">
+              <Button asChild size="sm" className="gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-500 text-white hover:from-emerald-500 hover:to-teal-400 shadow-[0_0_20px_-6px_rgba(16,185,129,0.7)] border-0">
                 <Link href="/signup">
                   <span>{t("nav.signup")}</span>
                   <ArrowRight className="h-3.5 w-3.5" />

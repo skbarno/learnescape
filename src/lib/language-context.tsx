@@ -34,7 +34,7 @@ function applyDocumentLanguage(lang: Language) {
 }
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<Language>("en");
+  const [language, setLanguageState] = useState<Language>("bn");
 
   useEffect(() => {
     const saved = localStorage.getItem("l2s_lang") as Language | null;
@@ -42,7 +42,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setLanguageState(saved);
       applyDocumentLanguage(saved);
     } else {
-      applyDocumentLanguage("en");
+      applyDocumentLanguage("bn");
     }
   }, []);
 

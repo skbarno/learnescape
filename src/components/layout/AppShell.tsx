@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth, UserRole } from "@/lib/auth-context";
@@ -32,14 +32,10 @@ import {
   BookOpen,
   TrendingUp,
   Shield,
-  Package,
-  Trophy,
   School,
-  ClipboardCheck,
-  FileCheck2,
+  SlidersHorizontal,
   Layers,
   Activity,
-  Coins,
   Bell,
   Globe,
   Sun,
@@ -48,7 +44,15 @@ import {
   ChevronDown,
   User as UserIcon,
   Home,
+  HelpCircle,
+  Trophy,
+  Clock,
 } from "lucide-react";
+import { REPLAY_TOUR_EVENT } from "@/components/shared/BanglaVoiceTour";
+import {
+  TRIGGER_BREAK_PREVIEW_EVENT,
+  loadWellbeingState,
+} from "@/lib/seasons-wellbeing";
 
 interface AppShellProps {
   allowedRoles: UserRole[];
@@ -72,20 +76,34 @@ function AppShellInner({
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [showBreakReminder, setShowBreakReminder] = useState(false);
 
   const role = user?.role || "student";
+
+  useEffect(() => {
+    if (role !== "student") return;
+    const wb = loadWellbeingState(user?.username);
+    if (Date.now() - wb.sessionStartMs >= 3_600_000 && !wb.breakDismissedToday) {
+      setShowBreakReminder(true);
+    }
+    const interval = setInterval(() => {
+      const latest = loadWellbeingState(user?.username);
+      if (Date.now() - latest.sessionStartMs >= 3_600_000 && !latest.breakDismissedToday) {
+        setShowBreakReminder(true);
+      }
+    }, 60_000);
+    const onPreview = () => setShowBreakReminder(true);
+    window.addEventListener(TRIGGER_BREAK_PREVIEW_EVENT, onPreview);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener(TRIGGER_BREAK_PREVIEW_EVENT, onPreview);
+    };
+  }, [role, user?.username]);
 
   const studentGroups = [
     {
       label: t("sidebar.home"),
       items: [{ href: "/app", label: t("sidebar.dashboard"), icon: <LayoutDashboard className="h-4 w-4" /> }],
-    },
-    {
-      label: t("sidebar.play"),
-      items: [
-        { href: "/app/arena", label: t("sidebar.arena"), icon: <Gamepad2 className="h-4 w-4" /> },
-        { href: "/app/multiplayer", label: t("sidebar.multiplayer"), icon: <Users className="h-4 w-4" /> },
-      ],
     },
     {
       label: t("sidebar.learn"),
@@ -96,26 +114,13 @@ function AppShellInner({
       ],
     },
     {
-      label: t("sidebar.collection"),
+      label: t("sidebar.play"),
       items: [
+        { href: "/app/arena", label: t("sidebar.arena"), icon: <Gamepad2 className="h-4 w-4" /> },
+        { href: "/app/my-games", label: language === "bn" ? "আমার গেম ও আপলোড" : "My Games", icon: <Sparkles className="h-4 w-4" /> },
+        { href: "/app/friends", label: language === "bn" ? "বন্ধু ও রেস" : "Friends & Co-Op", icon: <Users className="h-4 w-4" /> },
+        { href: "/app/leaderboard", label: language === "bn" ? "লিডারবোর্ড" : "Leaderboard", icon: <Trophy className="h-4 w-4" /> },
         { href: "/app/armory", label: t("sidebar.characters"), icon: <Shield className="h-4 w-4" /> },
-        { href: "/app/inventory", label: t("sidebar.inventory"), icon: <Package className="h-4 w-4" /> },
-      ],
-    },
-    {
-      label: t("sidebar.community"),
-      items: [{ href: "/app/leaderboard", label: t("sidebar.leaderboard"), icon: <Trophy className="h-4 w-4" /> }],
-    },
-  ];
-
-  const teacherGroups = [
-    {
-      label: t("sidebar.teaching"),
-      items: [
-        { href: "/teacher", label: t("sidebar.teacher_overview"), icon: <School className="h-4 w-4" /> },
-        { href: "/teacher?tab=batches", label: t("sidebar.teacher_batches"), icon: <Users className="h-4 w-4" /> },
-        { href: "/teacher?tab=assignments", label: t("sidebar.teacher_assignments"), icon: <ClipboardCheck className="h-4 w-4" /> },
-        { href: "/teacher?tab=reviews", label: t("sidebar.teacher_reviews"), icon: <FileCheck2 className="h-4 w-4" /> },
       ],
     },
   ];
@@ -124,30 +129,20 @@ function AppShellInner({
     {
       label: t("sidebar.admin"),
       items: [
-        { href: "/admin", label: t("sidebar.admin_curriculum"), icon: <Layers className="h-4 w-4" /> },
-        { href: "/admin?tab=users", label: t("sidebar.admin_users"), icon: <Users className="h-4 w-4" /> },
-        { href: "/admin?tab=telemetry", label: t("sidebar.admin_telemetry"), icon: <Activity className="h-4 w-4" /> },
+        { href: "/admin", label: t("sidebar.admin_users"), icon: <Users className="h-4 w-4" /> },
+        { href: "/admin?tab=agents", label: t("sidebar.admin_agents"), icon: <SlidersHorizontal className="h-4 w-4" /> },
+        { href: "/admin?tab=curriculum", label: t("sidebar.admin_curriculum"), icon: <Layers className="h-4 w-4" /> },
+        { href: "/admin?tab=monitoring", label: t("sidebar.admin_telemetry"), icon: <Activity className="h-4 w-4" /> },
       ],
     },
   ];
 
-  const navGroups =
-    role === "admin" ? adminGroups : role === "teacher" ? teacherGroups : studentGroups;
+  const navGroups = role === "admin" ? adminGroups : studentGroups;
 
   const defaultBreadcrumbs: BreadcrumbItem[] = breadcrumbs || [
     {
-      label:
-        role === "admin"
-          ? t("sidebar.admin")
-          : role === "teacher"
-          ? t("nav.institution_dashboard")
-          : t("sidebar.dashboard"),
-      href:
-        role === "admin"
-          ? "/admin"
-          : role === "teacher"
-          ? "/teacher"
-          : "/app",
+      label: role === "admin" ? t("sidebar.admin") : t("sidebar.dashboard"),
+      href: role === "admin" ? "/admin" : "/app",
     },
   ];
 
@@ -219,15 +214,38 @@ function AppShellInner({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Student Coin Balance */}
+            {/* Student Help & Voice Guide Replay Button */}
+            {role === "student" && user && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-tour-id="tour-help-btn"
+                onClick={() => {
+                  if (pathname !== "/app") {
+                    router.push("/app");
+                    setTimeout(() => window.dispatchEvent(new Event(REPLAY_TOUR_EVENT)), 400);
+                  } else {
+                    window.dispatchEvent(new Event(REPLAY_TOUR_EVENT));
+                  }
+                }}
+                className="gap-1.5 px-2.5 text-xs border-primary/30 text-primary hover:bg-primary/10"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {language === "bn" ? "ভয়েস গাইড" : "Guide"}
+                </span>
+              </Button>
+            )}
+
+            {/* Student Grade Pill */}
             {role === "student" && user && (
               <Link
-                href="/app/armory"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:border-primary/40 transition-colors"
-                aria-label={`${user.goldCoins.toLocaleString()} ${t("ui.coins")}`}
+                href="/app/tutor"
+                className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/15 transition-colors"
               >
-                <Coins className="h-3.5 w-3.5 text-amber-500" />
-                <span>{user.goldCoins.toLocaleString()}</span>
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{user.academicLevel}</span>
               </Link>
             )}
 
@@ -338,7 +356,33 @@ function AppShellInner({
         </header>
 
         {/* Scrollable Workspace */}
-        <main className="flex-1 pb-20 md:pb-8">{children}</main>
+        <main className="flex-1 pb-20 md:pb-8">
+          {showBreakReminder && (
+            <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+              <div
+                role="status"
+                className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 text-foreground font-medium">
+                  <Clock className="h-4 w-4 text-amber-400 shrink-0" />
+                  <span>
+                    {language === "bn"
+                      ? "সুস্থতা বার্তা: তুমি ৬০ মিনিট ধরে মনোযোগ দিয়ে অনুশীলন করছো! চোখের আরামের জন্য ৫ মিনিট পানি খেয়ে বিশ্রাম নিতে পারো।"
+                      : "Healthy Break Suggestion: You have been focusing for 60 minutes. Take a quick 5-minute water and eye break!"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBreakReminder(false)}
+                  className="px-3 py-1 rounded-lg bg-background border border-border text-xs font-semibold hover:bg-muted"
+                >
+                  {language === "bn" ? "বুঝেছি" : "Got it"}
+                </button>
+              </div>
+            </div>
+          )}
+          {children}
+        </main>
 
         {/* Mobile Bottom Tab Bar (Student Role, 4 Primary Items) */}
         {role === "student" && (
@@ -348,9 +392,9 @@ function AppShellInner({
           >
             {[
               { href: "/app", label: t("sidebar.home"), icon: <LayoutDashboard className="h-4 w-4" />, match: pathname === "/app" },
-              { href: "/app/arena", label: t("sidebar.play"), icon: <Gamepad2 className="h-4 w-4" />, match: pathname.startsWith("/app/arena") || pathname.startsWith("/app/escape") || pathname.startsWith("/app/multiplayer") },
               { href: "/app/tutor", label: t("sidebar.learn"), icon: <Sparkles className="h-4 w-4" />, match: pathname.startsWith("/app/tutor") || pathname.startsWith("/app/practice") || pathname.startsWith("/app/progress") },
-              { href: "/app/armory", label: t("sidebar.collection"), icon: <Shield className="h-4 w-4" />, match: pathname.startsWith("/app/armory") || pathname.startsWith("/app/inventory") },
+              { href: "/app/arena", label: t("sidebar.play"), icon: <Gamepad2 className="h-4 w-4" />, match: pathname.startsWith("/app/arena") || pathname.startsWith("/app/escape") },
+              { href: user ? `/app/profile/${user.username}` : "/app/armory", label: t("sidebar.profile"), icon: <UserIcon className="h-4 w-4" />, match: pathname.startsWith("/app/profile") || pathname.startsWith("/app/armory") },
             ].map((tab) => (
               <Link
                 key={tab.href}

@@ -104,8 +104,8 @@ function DocsHubInner() {
     },
     {
       title: "3D Rigged Character Engine",
-      route: "/app/armory",
-      summary: "Three rigged Mixamo GLB characters sharing locomotion clips with HDRI PBR lighting.",
+      route: "/app/arena",
+      summary: "Three rigged Mixamo GLB characters sharing locomotion clips as an optional 3D engagement layer.",
     },
   ];
 
@@ -203,7 +203,7 @@ function DocsHubInner() {
                   <div className="rounded-xl border border-border bg-muted/30 p-4">
                     <div className="text-xs font-semibold text-foreground">Auth &amp; Role Separation</div>
                     <div className="text-xs text-muted-foreground mt-1">
-                      Isolated workspaces for Students (/app), Teachers (/teacher), and Admin (/admin)
+                      Isolated workspaces for Students (/app) and System Admin (/admin)
                     </div>
                   </div>
                 </div>
